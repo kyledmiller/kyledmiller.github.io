@@ -1,0 +1,314 @@
+# =============================================================================
+# WORK MAP: one data source for the integrated timeline / projects /
+# publications / collaborator-map visualization.
+#
+# HOW IT FITS TOGETHER
+#   institutions  → places (map pins, logos). Everything else points here by id.
+#   positions     → timeline bars. Each position contains its projects.
+#   projects      → nested under a position; link to papers and people by id.
+#   collaborators → people, each tied to an institution.
+#
+# RULES OF THUMB
+#   • ids are short, lowercase, no spaces (e.g. nu, rondinelli, decoratypes).
+#   • publications: use the bib key from _bibliography/papers.bib (e.g. miller2025).
+#     Title, authors, venue, thumbnail etc. are pulled from the bib, so don't repeat them here.
+#   • Co-authors on a linked paper are connected to the project automatically.
+#     Add someone under `collaborators:` only to give them an institution/role,
+#     or list them in a project's `collaborators:` if they are NOT a co-author.
+#   • Dates: YYYY or YYYY-MM. Use `present` for ongoing.
+#   • Anything optional can be deleted or left blank.
+#   • Lines marked "# TODO" or "# verify" are guesses or gaps for you to check.
+# =============================================================================
+
+institutions:
+  - id: citrine
+    name: Citrine Informatics
+    location: Redwood City, CA, USA # verify
+    lat: 37.485
+    lon: -122.236
+    logo: logo_citrine.png # file in assets/img/
+    url: https://citrine.io/
+
+  - id: sandia
+    name: Sandia National Laboratories
+    location: Albuquerque, NM, USA # verify
+    lat: 35.05
+    lon: -106.54
+    logo: logo_sandia.png
+    url: https://www.sandia.gov/
+
+  - id: nu
+    name: Northwestern University
+    location: Evanston, IL, USA
+    lat: 42.057
+    lon: -87.675
+    logo: logo_nu.png
+    url: https://www.northwestern.edu/
+
+  - id: ups
+    name: University of Puget Sound
+    location: Tacoma, WA, USA
+    lat: 47.262
+    lon: -122.482
+    logo: logo_ups.jpg
+
+  - id: umn
+    name: University of Minnesota
+    location: Minneapolis, MN, USA
+    lat: 44.974
+    lon: -93.228
+    logo: logo_umn.png
+
+  - id: bsu
+    name: Boise State University
+    location: Boise, ID, USA
+    lat: 43.603
+    lon: -116.202
+    logo: logo_bsu.png
+
+  # --- collaborator-only institutions (no position of yours, just people) ---
+  - id: casus
+    name: CASUS / Helmholtz-Zentrum Dresden-Rossendorf
+    location: Görlitz, Germany
+    lat: 51.155
+    lon: 14.987
+
+  - id: ucsb
+    name: UC Santa Barbara
+    location: Santa Barbara, CA, USA
+    lat: 34.414
+    lon: -119.849
+
+  - id: unt
+    name: University of North Texas
+    location: Denton, TX, USA
+    lat: 33.208
+    lon: -97.153
+
+  - id: pnnl
+    name: Pacific Northwest National Laboratory
+    location: Richland, WA, USA
+    lat: 46.345
+    lon: -119.279
+
+  - id: wpi
+    name: Worcester Polytechnic Institute
+    location: Worcester, MA, USA
+    lat: 42.275
+    lon: -71.806
+
+  - id: mit
+    name: Massachusetts Institute of Technology
+    location: Cambridge, MA, USA
+    lat: 42.360
+    lon: -71.094
+
+# -----------------------------------------------------------------------------
+positions:
+  - id: citrine-rs
+    title: Research Scientist
+    institution: citrine
+    group: External Research Department
+    group_url: https://citrine.io/resources/research/
+    start: 2024
+    end: present
+    kind: work # work | education | internship | fellowship
+    projects:
+      - id: waste-forms
+        title: Durable nuclear waste forms
+        start: 2024 # verify
+        end: present
+        summary: Sequential learning workflows for designing glass and glass-ceramic nuclear waste forms.
+        tags: [sequential learning, glass, nuclear waste]
+        publications: [kalahe2025, peterson2025]
+        collaborators: [] # non-co-author collaborators, by id
+        funding: # TODO e.g. "DOE ARPA-E ..."
+        links: []
+
+      - id: cold-spray
+        title: Cold-spray process optimization (HUGO-CS)
+        start: 2024 # verify
+        end: present
+        summary: Literature-derived dataset and LLM-assisted extraction for cold-spray process–property modeling.
+        tags: [LLM extraction, datasets, additive manufacturing]
+        publications: [price2026]
+        funding: # TODO
+        links:
+          - label: Code + data
+            url: https://github.com/sprice134/HUGO
+
+      - id: citrine-platform
+        title: Citrine Platform methods
+        start: 2024 # verify
+        end: present
+        summary: Platform overview, including uncertainty-calibrated models and extrapolative validation.
+        tags: [uncertainty quantification, sequential learning]
+        publications: [venetos2026]
+
+      # TODO: add catalysts, magnets, superconductors, printed / fusion alloys
+      # - id: fusion-alloys
+      #   title:
+      #   start:
+      #   end:
+      #   summary:
+      #   tags: []
+      #   publications: []
+
+  - id: sandia-intern
+    title: Graduate R&D Intern
+    institution: sandia
+    group: Computational Materials Division
+    start: 2022
+    end: 2024
+    kind: internship
+    projects:
+      - id: mala
+        title: Materials Learning Algorithms (MALA)
+        start: 2022
+        end: 2024
+        summary: >
+          Neural-network surrogates for electronic structure; data shuffling,
+          binary-compound extension, and active learning (>95% accuracy with 95% less training data).
+        tags: [surrogate models, active learning, DFT]
+        publications: [fiedler2023a]
+        links:
+          - label: MALA on GitHub
+            url: https://github.com/mala-project/mala
+
+  - id: nu-phd
+    title: PhD / NSF Graduate Research Fellow
+    institution: nu
+    group: Materials Theory and Design Group (Rondinelli)
+    group_url: https://mtd.mccormick.northwestern.edu/
+    start: 2018
+    end: 2024
+    kind: education
+    projects:
+      - id: decoratypes
+        title: "Decoratypes: an extensible crystal taxonomy"
+        start: 2023
+        end: 2025
+        summary: Generalized anti-structures to n-ary compounds and site-based properties; screened >80,000 structures.
+        tags: [crystal taxonomy, high-throughput, ML]
+        publications: [miller2025]
+
+      - id: ferroelectrics
+        title: Screening for novel ferroelectrics
+        start: 2023
+        end: 2025
+        summary: Closed-loop ML + DFT screening; strain-dependent ferroelectricity in 7 new candidates.
+        tags: [ferroelectric, DFT, sequential learning]
+        publications: [miller2024] # thesis; TODO add paper when out
+
+      - id: gii
+        title: Testing the limits of the Global Instability Index
+        start: 2022
+        end: 2023
+        summary: Sensitivity of GII to bonding model, chemistry, structure and data source.
+        tags: [structure-property, stability]
+        publications: [miller2023]
+
+      - id: mit-classifier
+        title: MIT compound database and classifier
+        start: 2019 # TODO
+        end: 2021
+        summary: Database, features and ML model for thermally driven metal–insulator transitions.
+        tags: [metal-insulator transition, ML, datasets]
+        publications: [georgescu2021]
+
+      - id: mgta2o6
+        title: Carrier-induced MIT in trirutile MgTa2O6
+        start: 2019
+        end: 2021
+        summary: Electronic and magnetic phases across electron doping; comparison to rutile.
+        tags: [metal-insulator transition, DFT]
+        publications: [miller2022]
+
+      - id: bacos2
+        title: Structural signatures of the IMT in BaCo1-xNixS2
+        start: 2019
+        end: 2020
+        summary: DFT explanation of experimentally observed distortions and the new ground-state structure.
+        tags: [metal-insulator transition, DFT]
+        publications: [schueller2020]
+
+      - id: trirutiles
+        title: AB2X6 compounds and trirutile stabilization
+        start: 2020 # TODO
+        end: 2021
+        summary: # TODO
+        tags: [structure-property]
+        publications: [schueller2021]
+
+      - id: tolerance-factor
+        title: Generalized tolerance factor (hackathon)
+        start: 2023
+        end: 2023
+        summary: Symbolic-learning stability model built in 2 days with a 3-person team.
+        tags: [symbolic regression, stability]
+        publications: []
+
+  - id: bsu-reu
+    title: Summer REU, molecular dynamics
+    institution: bsu
+    start: 2017
+    end: 2017
+    kind: internship
+    projects:
+      - id: p3ht
+        title: Self-assembly of P3HT:PCBM blends
+        start: 2017
+        end: 2017
+        summary: Coarse-grained MD model and morphology phase diagram.
+        tags: [molecular dynamics, polymers]
+        publications: [miller2018]
+
+  - id: umn-reu
+    title: Summer REU, perovskite synthesis
+    institution: umn
+    start: # TODO year
+    end:
+    kind: internship
+    projects: []
+
+  - id: ups-bs
+    title: B.S. Physics & Mathematics, minor Computer Science
+    institution: ups
+    start: 2014
+    end: 2018
+    kind: education
+    projects: []
+
+# -----------------------------------------------------------------------------
+# People. `name` should match how they appear in papers.bib (Last, First M.)
+# so co-authorship links up. Affiliation = at time of collaboration.
+# role (optional): advisor | mentor | collaborator | experimental collaborator | ...
+collaborators:
+  - { id: rondinelli, name: "Rondinelli, James M.", institution: nu, role: PhD advisor }
+  - { id: puggioni,   name: "Puggioni, Danilo",     institution: nu }
+  - { id: georgescu,  name: "Georgescu, Alexandru B.", institution: nu } # verify
+  - { id: apley,      name: "Apley, Daniel W.",     institution: nu }
+  - { id: wagner,     name: "Wagner, Nicholas",     institution: nu } # verify
+  - { id: olivetti,   name: "Olivetti, Elsa A.",    institution: mit }
+  - { id: modine,     name: "Modine, Normand A.",   institution: sandia, role: internship mentor } # verify role
+  - { id: fiedler,    name: "Fiedler, Lenz",        institution: casus }
+  - { id: cangi,      name: "Cangi, Attila",        institution: casus }
+  - { id: saal,       name: "Saal, James E.",       institution: citrine }
+  - { id: kroenlein,  name: "Kroenlein, Kenneth",   institution: citrine }
+  - { id: musto,      name: "Musto, Marco",         institution: citrine }
+  - { id: venetos,    name: "Venetos, Maxwell C.",  institution: citrine }
+  - { id: seshadri,   name: "Seshadri, Ram",        institution: ucsb }
+  - { id: schueller,  name: "Schueller, Emily C.",  institution: ucsb }
+  - { id: wilson,     name: "Wilson, Stephen D.",   institution: ucsb }
+  - { id: du,         name: "Du, Jincheng",         institution: unt }
+  - { id: kalahe,     name: "Kalahe, Jayani",       institution: unt }
+  - { id: peterson,   name: "Peterson, Miroslava",  institution: pnnl }
+  - { id: riley,      name: "Riley, Brian J.",      institution: pnnl }
+  - { id: vienna,     name: "Vienna, John D.",      institution: pnnl }
+  - { id: lu,         name: "Lu, Xiaonan",          institution: pnnl }
+  - { id: price,      name: "Price, Stephen",       institution: wpi }
+  - { id: cote,       name: "Cote, Danielle L.",    institution: wpi }
+  - { id: rundensteiner, name: "Rundensteiner, Elke A.", institution: wpi }
+  - { id: jankowski,  name: "Jankowski, Eric",      institution: bsu, role: REU advisor }
+  # TODO: remaining co-authors appear automatically (without an institution) until added here.
+  # Add non-author collaborators too, e.g. grant partners, then reference them by id in a project.
