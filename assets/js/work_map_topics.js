@@ -373,7 +373,7 @@
     }
 
     return {
-      label: "Topics",
+      label: "Topic timeline",
       // Returns how long (ms) the animations it just started will take.
       update(state) {
         latest = { phase: state.phase, project: state.project, institution: state.institution, tag: state.tag, playing: state.playing };

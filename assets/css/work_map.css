@@ -265,3 +265,36 @@ button.wm-tag:hover, button.wm-tag:focus-visible { border-color: var(--global-th
 /* same opt-out from the theme's page-load transition as the map */
 html.transition .wm-tl svg,
 html.transition .wm-tl svg * { transition: none !important; }
+
+/* ---- topic web ------------------------------------------------------------ */
+.wm-web { margin: 0 0 0.9rem; }
+.wm-web-frame { position: relative; }
+.wm-web-frame > svg { display: block; width: 100%; height: auto; overflow: visible; }
+.wm-wg rect { fill: var(--global-card-bg-color); stroke: var(--global-divider-color); stroke-width: 1px; }
+.wm-wg text { fill: var(--global-text-color-light); font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
+.wm-wg.is-empty text { opacity: 0.45; }
+.wm-we { fill: none; stroke: var(--global-text-color-light); stroke-opacity: 0.35; stroke-linecap: round; transition: stroke-opacity 0.2s, stroke 0.2s; }
+.wm-we.is-hot { stroke: var(--global-theme-color); stroke-opacity: 0.85; }
+.wm-legend .wm-we { stroke-width: 1.5px; stroke-opacity: 0.6; }
+.wm-we-hit { fill: none; stroke: transparent; stroke-width: 10px; }
+.wm-wn { cursor: pointer; outline: none; }
+.wm-wn-hit { fill: transparent; }
+.wm-wn-dot { fill: var(--global-theme-color); stroke: var(--global-bg-color); stroke-width: 2px; transition: fill-opacity 0.2s; }
+.wm-wn-label {
+  fill: var(--global-text-color);
+  font-size: 11.5px;
+  paint-order: stroke;
+  stroke: var(--global-card-bg-color);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  pointer-events: none;
+  transition: fill-opacity 0.2s;
+}
+.wm-web svg.is-narrow .wm-wn-label { font-size: 10.5px; }
+.wm-web svg.has-focus .wm-wn:not(.is-hot) .wm-wn-dot { fill-opacity: 0.2; }
+.wm-web svg.has-focus .wm-wn:not(.is-hot) .wm-wn-label { fill-opacity: 0.35; }
+.wm-web svg.has-focus .wm-we:not(.is-hot) { stroke-opacity: 0.1; }
+.wm-wn.is-hot .wm-wn-label { font-weight: 600; }
+.wm-wn.is-selected .wm-wn-dot, .wm-wn:focus-visible .wm-wn-dot { stroke: var(--global-text-color); stroke-width: 2.5px; }
+html.transition .wm-web svg,
+html.transition .wm-web svg * { transition: none !important; }

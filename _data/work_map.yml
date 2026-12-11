@@ -19,6 +19,7 @@
 #   • Dates are years (YYYY); `present` for ongoing.
 #   • People shown on the page: co-authors of linked papers, plus anyone with a `role`.
 #     Collaborators with neither are skipped (the build warns).
+#   • exclude_collaborators: on a project, co-authors of its paper who didn't work on it (ids).
 #   • collaborator_institutions: the other institutions a project worked with (ids from
 #     `institutions`). These are what the map shows for the project. Prefilled from paper
 #     co-authors; add partners who aren't on a paper. Leave out the project's own institution.
@@ -43,7 +44,8 @@ topics:
         tags:
           - DFT
           - molecular dynamics
-      - name: Structure & stability
+          - quantum computing
+      - name: Materials theory
         tags:
           - crystal chemistry
           - structure–property relationships
@@ -52,7 +54,7 @@ topics:
     groups:
       - name: Electronic & quantum materials
         tags:
-          - metal–insulator transitions
+          - correlated electron materials
           - ferroelectrics
           - magnetic materials
           - superconductors
@@ -72,10 +74,9 @@ topics:
           - nuclear waste
           - electrocatalysis
           - photovoltaics
-      - name: Manufacturing & computing
+      - name: Manufacturing
         tags:
           - additive manufacturing
-          - quantum computing
 
 institutions:
   - id: citrine
@@ -296,12 +297,10 @@ phases:
   - id: grad
     title: Grad school
     positions: [nu-phd, sandia-intern]
-    projects: [pymatgen] # independent projects that belong to this phase
 
   - id: citrine
     title: Citrine
     positions: [citrine-rs]
-    projects: [citrine-platform]
 
 # -----------------------------------------------------------------------------
 positions:
@@ -388,6 +387,15 @@ positions:
         funding: "DOE ARPA-E"
         links: []
 
+      - id: citrine-platform
+        title: "Citrine Platform: methods overview"
+        start: 2026
+        end: 2026
+        summary: Platform overview, including uncertainty-calibrated models and extrapolative validation.
+        tags: [uncertainty quantification, sequential/active learning]
+        publications: [venetos2026]
+        collaborator_institutions: []
+
   - id: sandia-intern
     title: Graduate R&D Intern
     institution: sandia
@@ -403,7 +411,7 @@ positions:
         summary: >
           Neural-network surrogates for electronic structure; data shuffling,
           binary-compound extension, and active learning (>95% accuracy with 95% less training data).
-        tags: [AI/ML modeling, sequential/active learning, DFT]
+        tags: [AI/ML modeling, sequential/active learning, DFT, structure–property relationships]
         publications: [fiedler2023a]
         collaborator_institutions: [casus]
         links:
@@ -412,6 +420,7 @@ positions:
 
   - id: nu-phd
     title: PhD / NSF Graduate Research Fellow
+    short: PhD / NSF GRF # used in project details
     institution: nu
     group: Materials Theory and Design Group (Rondinelli)
     group_url: https://mtd.mccormick.northwestern.edu/
@@ -424,7 +433,7 @@ positions:
         start: 2023
         end: 2025
         summary: Generalized anti-structures to higher arity compounds by developing a classification scheme for site-based properties.
-        tags: [crystal chemistry]
+        tags: [crystal chemistry, structure–property relationships, materials informatics]
         publications: [miller2025]
         collaborator_institutions: []
 
@@ -433,7 +442,7 @@ positions:
         start: 2023
         end: 2025
         summary: Built closed-loop ML + DFT screening workflow; predicted strain-dependent ferroelectricity in 7 new candidates.
-        tags: [ferroelectrics, DFT, sequential/active learning]
+        tags: [ferroelectrics, DFT, sequential/active learning, structure–property relationships]
         publications: [miller2024] # thesis; TODO add paper when out
         collaborator_institutions: []
 
@@ -442,7 +451,7 @@ positions:
         start: 2022
         end: 2023
         summary: Sensitivity of GII to bonding model, chemistry, structure and data source.
-        tags: [structure–property relationships, phase stability]
+        tags: [structure–property relationships, phase stability, crystal chemistry, materials informatics]
         publications: [miller2023]
         collaborator_institutions: []
 
@@ -451,7 +460,7 @@ positions:
         start: 2019
         end: 2021
         summary: Built database and ML model for classifying metals, insulations, and metal–insulator transition (MIT) materials.
-        tags: [metal–insulator transitions, AI/ML modeling, database construction]
+        tags: [AI/ML modeling, database construction, structure–property relationships, correlated electron materials]
         publications: [georgescu2021]
         collaborator_institutions: [mit]
 
@@ -460,7 +469,7 @@ positions:
         start: 2019
         end: 2021
         summary: First-principles study of electronic phase transitions across electron concentration in a superstructure of the well-known metal insulator transition (MIT)-hosting structure rutile. 
-        tags: [metal–insulator transitions, DFT]
+        tags: [correlated electron materials, DFT, structure–property relationships]
         publications: [miller2022]
         collaborator_institutions: []
 
@@ -469,7 +478,7 @@ positions:
         start: 2019
         end: 2020
         summary: DFT explanation of experimentally observed distortions and the new ground-state structure.
-        tags: [metal–insulator transitions, DFT]
+        tags: [correlated electron materials, DFT, structure–property relationships, crystal chemistry]
         publications: [schueller2020]
         collaborator_institutions: [ucsb]
 
@@ -478,7 +487,7 @@ positions:
         start: 2020
         end: 2021
         summary: Generated DFT dataset and ML model for stability of trirutile crystal structures.
-        tags: [structure–property relationships]
+        tags: [structure–property relationships, DFT, AI/ML modeling, correlated electron materials]
         publications: [schueller2021]
         collaborator_institutions: [ucsb]
 
@@ -487,9 +496,22 @@ positions:
         start: 2023
         end: 2023
         summary: Symbolic-learning stability model built in 2 days with a 3-person team.
-        tags: [AI/ML modeling, phase stability]
+        tags: [AI/ML modeling, phase stability, crystal chemistry, materials informatics]
         publications: []
         collaborator_institutions: []
+
+      - id: pymatgen
+        title: pymatgen (open-source contributor)
+        start: 2024 # the work; the paper came out in 2026
+        end: 2024
+        summary: Contributed functionality for modulating crystal-lattice distortion modes to the open-source Python Materials Genomics library.
+        tags: [open-source software, crystal chemistry, materials informatics]
+        publications: [george2026]
+        exclude_collaborators: [wagner] # co-author on the paper, but not on this work
+        collaborator_institutions: []
+        links:
+          - label: pymatgen on GitHub
+            url: https://github.com/materialsproject/pymatgen
 
   - id: bsu-reu
     title: Summer REU, molecular dynamics
@@ -502,7 +524,7 @@ positions:
         title: Self-assembly of P3HT:PCBM blends
         start: 2017
         end: 2017
-        summary: Coarse-grained MD model and morphology phase diagram.
+        summary: Built morphology phase diagram of P3HT:PCBM blends using coarse-grained MD model.
         tags: [molecular dynamics, organic semiconductors, photovoltaics]
         publications: [miller2018]
         collaborator_institutions: []
@@ -518,7 +540,7 @@ positions:
         title: Lead-free perovskite synthesis
         start: 2016
         end: 2016
-        summary: Synthesized and characterized perovskite thin films
+        summary: Synthesized and characterized hybrid organic-inorganic perovskite thin films.
         tags: [lead-free perovskites, photovoltaics]
         collaborators: [holmes]
         collaborator_institutions: []
@@ -534,28 +556,7 @@ positions:
 # -----------------------------------------------------------------------------
 # Projects that stand on their own rather than under a position.
 # `institution` is optional: give one to place the project on the map.
-independent_projects:
-  - id: citrine-platform
-    title: "Citrine Platform: methods overview"
-    institution: citrine
-    start: 2026
-    end: 2026
-    summary: Platform overview, including uncertainty-calibrated models and extrapolative validation.
-    tags: [uncertainty quantification, sequential/active learning]
-    publications: [venetos2026]
-    collaborator_institutions: []
-
-  - id: pymatgen
-    title: pymatgen (open-source contributor)
-    start: 2024 # the work; the paper came out in 2026
-    end: 2024
-    summary: Contributor to pymatgen, the open-source Python Materials Genomics library. # TODO what you contributed
-    tags: [open-source software, DFT]
-    publications: [george2026]
-    collaborator_institutions: [nu]
-    links:
-      - label: pymatgen on GitHub
-        url: https://github.com/materialsproject/pymatgen
+independent_projects: [] # none right now; list a phase's under its `projects:`
 
 # -----------------------------------------------------------------------------
 # People. `name` should match how they appear in papers.bib (Last, First M.)

@@ -348,7 +348,7 @@
     function projectDetail(p) {
       const position = p.position && pos[p.position];
       const where = position
-        ? `${esc(position.title)} @ ${esc(inst[position.institution]?.name)}`
+        ? `${esc(position.short || position.title)} @ ${esc(inst[position.institution]?.name)}`
         : `Independent project${p.institution ? ` · ${esc(inst[p.institution]?.name)}` : ""}`;
       const papers = p.publications.map((k) => pubs[k]).filter(Boolean);
       const folks = p.people.map((id) => people[id]).filter(Boolean);

@@ -5,8 +5,10 @@
 //   • Collaborators' institutions (each project's collaborator_institutions): gray rings.
 //   • Collaboration lines, for the current phase only: from each project's home institution to its
 //     collaborator institutions. Faint at rest; darker when you hover a line, either end, or a
-//     project card, or select a project/place. During playback they draw outward from home.
-// Phases: the current phase is drawn fully, earlier phases fade back, later phases are hidden.
+//     project card, or select a project/place. Each time a phase is shown (clicked or played)
+//     the map clears and the phase builds up again, its lines drawing outward from home.
+// Phases: a single phase shows only its own places, with its collaborators labelled;
+// "All" shows every place.
 // Places outside the US get a small inset to the right of the US map.
 (function () {
   "use strict";
@@ -256,9 +258,10 @@
         .classed("is-dense", (l) => hit(l, hover.project, hover.institution, hover.link) || hit(l, s.project, s.institution, null) || tagHit(l))
         .filter(".is-dense");
 
-      // Collaborator labels: all of this phase's during playback; otherwise only what's hovered/selected.
+      // Collaborator labels: all of this phase's while a single phase is shown; under "All" only
+      // what's hovered/selected.
       const show = new Set();
-      if (s.playing && s.phase !== "all") ctx.projectsIn(s.phase).forEach((p) => p.collaborator_institutions.forEach((id) => show.add(id)));
+      if (s.phase && s.phase !== "all") ctx.projectsIn(s.phase).forEach((p) => p.collaborator_institutions.forEach((id) => show.add(id)));
       dense.each((l) => show.add(l.from).add(l.to));
       [hover.institution, s.institution].forEach((id) => id && show.add(id));
       [hover.project, s.project].forEach((id) => id && ctx.projById[id].collaborator_institutions.forEach((c) => show.add(c)));
@@ -384,7 +387,7 @@
         let base;
         if (d.mine) {
           const sts = data.positions.filter((p) => p.institution === d.id).map((p) => status(p.phase));
-          base = sts.includes("current") ? 1 : collabHere.has(d.id) ? 0.8 : sts.includes("past") ? 0.4 : 0;
+          base = sts.includes("current") ? 1 : collabHere.has(d.id) ? 0.8 : 0;
         } else {
           base = collabHere.has(d.id) ? 1 : 0;
         }
@@ -406,14 +409,18 @@
         });
       }
 
-      // During playback the phase builds up one place at a time, in date order: education/work
-      // first, then internships popping in. Each place's collaboration lines draw (and their rings
-      // appear as the lines arrive) before the next place shows up. Otherwise everything fades in
-      // together. `busy` = how long the build-up takes, so the player can wait for it.
-      const seq = !!(state.playing && dur && !instant);
-      // Playback starting from "All": clear the map so the first phase builds up from nothing.
-      if (seq && prevPhase === "all" && state.phase !== "all") pt.interrupt().style("opacity", 0);
+      // When a single phase is shown (clicked or played), the map clears and the phase builds up
+      // one place at a time, in date order: education/work first, then internships popping in.
+      // Each place's collaboration lines draw (and their rings appear as the lines arrive) before
+      // the next place shows up. Other changes (selection, "All") just fade.
+      // `busy` = how long the build-up takes, so the player can wait for it.
+      const seq = !!(dur && !instant && state.phase !== "all" && state.phase !== prevPhase);
       prevPhase = state.phase;
+      if (seq) {
+        pt.interrupt().style("opacity", 0);
+        pt.select(".wm-pt-mine").interrupt().attr("r", 6 * current.u);
+        gLinks.selectAll("g").interrupt().remove(); // every line draws again
+      }
       const POP = 450; // an internship popping in
       const LINE = 800; // one line drawing
       const RING = 300; // a collaborator ring fading in
@@ -458,9 +465,7 @@
           .style("opacity", to);
         if (pop) node.select(".wm-pt-mine").attr("r", 0).transition().delay(delay).duration(POP).ease(d3.easeBackOut.overshoot(2.5)).attr("r", 6 * current.u);
       });
-      pt.style("pointer-events", null).filter(function (d) {
-        return !(d.mine ? data.positions.some((p) => p.institution === d.id && status(p.phase) !== "future") || collabHere.has(d.id) : collabHere.has(d.id));
-      }).style("pointer-events", "none").attr("tabindex", -1);
+      pt.style("pointer-events", null).filter((d) => target(d) === 0).style("pointer-events", "none").attr("tabindex", -1);
       pt.filter(function () {
         return this.style.pointerEvents !== "none";
       }).attr("tabindex", 0);

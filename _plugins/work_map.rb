@@ -13,8 +13,8 @@ module WorkMap
   KINDS = %w[work education internship fellowship].freeze
   ALLOWED_KEYS = {
     'institution'  => %w[id name short location lat lon logo url],
-    'position'     => %w[id title institution group group_url start end kind projects],
-    'project'      => %w[id title institution start end summary tags publications collaborators collaborator_institutions funding links],
+    'position'     => %w[id title short institution group group_url start end kind projects],
+    'project'      => %w[id title institution start end summary tags publications collaborators exclude_collaborators collaborator_institutions funding links],
     'collaborator' => %w[id name institution role url],
     'phase'        => %w[id title summary positions projects],
   }.freeze
@@ -203,6 +203,7 @@ module WorkMap
         positions << {
           'id' => id,
           'title' => pos['title'],
+          'short' => pos['short'],
           'institution' => pos['institution'],
           'group' => pos['group'],
           'group_url' => pos['group_url'],
@@ -219,7 +220,12 @@ module WorkMap
         projects << resolve_project(proj, nil, nil, project_ids, institutions, tag_category, collaborators, bib)
       end
 
-      [positions, projects.compact.sort_by { |p| p['start'].to_s }.reverse]
+      # Newest first: latest end ("present" counts as latest), then the longer project (earlier start), then title.
+      sorted = projects.compact.sort_by do |p|
+        last = p['end'] == 'present' ? 9999 : p['end'].to_i
+        [-last, p['start'].to_i, p['title'].to_s]
+      end
+      [positions, sorted]
     end
 
     def resolve_project(proj, position_id, default_institution, seen, institutions, tag_category, collaborators, bib)
@@ -249,6 +255,9 @@ module WorkMap
         end
       end
 
+      excluded = Array(proj['exclude_collaborators']).map(&:to_s)
+      excluded.each { |cid| error("#{label}: exclude_collaborators lists unknown collaborator '#{cid}'") unless collaborators.key?(cid) }
+
       partner_insts = Array(proj['collaborator_institutions']).map(&:to_s)
       partner_insts.each do |iid|
         if !institutions.key?(iid)
@@ -271,6 +280,7 @@ module WorkMap
         'categories' => tags.map { |t| tag_category[t] }.compact.uniq,
         'publications' => pubs,
         'collaborators' => explicit,
+        'exclude_collaborators' => excluded,
         'collaborator_institutions' => partner_insts.uniq,
         'funding' => proj['funding'],
         'links' => Array(proj['links']),
@@ -399,7 +409,8 @@ module WorkMap
       end
 
       projects.each do |proj|
-        coauthors = proj['publications'].flat_map { |k| publications.dig(k, 'authors').to_a.map { |a| a['person'] } }.compact
+        # exclude_collaborators: co-authors of a linked paper who didn't work on this project.
+        coauthors = proj['publications'].flat_map { |k| publications.dig(k, 'authors').to_a.map { |a| a['person'] } }.compact - proj['exclude_collaborators']
         ids = proj['collaborators'] + coauthors
         proj['people'] = ids.uniq
 
@@ -409,6 +420,7 @@ module WorkMap
           warn("project '#{proj['id']}': co-authors are at #{missing.join(', ')}, which #{missing.size == 1 ? "isn't" : "aren't"} in its collaborator_institutions")
         end
         proj.delete('collaborators')
+        proj.delete('exclude_collaborators')
         proj['people'].each { |pid| people[pid]['projects'] |= [proj['id']] if people[pid] }
       end
 
