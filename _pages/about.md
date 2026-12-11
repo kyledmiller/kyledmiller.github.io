@@ -41,19 +41,14 @@ Materials design and discovery &ensp;|&ensp; Sequential/active learning &ensp;|&
 ⇒ Presenting at conferences to disseminate research and build collaborator network\\
 ⇒ Advising customer teams on how to best leverage the Citrine Platform for their particular design challenges
 
-&nbsp;  
-
 ### Recent Work
 
-<img src="assets/img/logo_sandia.png" alt="Sandia logo"                 style="width: 20px; float: left; margin-right: 9px; margin-bottom: 0px; margin-top: 12px;">
-
+<img src="assets/img/logo_sandia.png" alt="Sandia logo"                 style="width: 20px; float: left; margin-right: 9px; margin-bottom: 0px; margin-top: 2px;">
 **Graduate Research Intern** @ *Sandia National Laboratories*\\
 ⇒ Building neural network surrogate models for electron-level simulation\\
-⇒ Implementing active learning and data preprocessing techniques for the [Materials Learning Algorithms (MALA) framework ](https://github.com/mala-project/mala)  
-&nbsp;  
+⇒ Implementing active learning and data preprocessing techniques for the [Materials Learning Algorithms (MALA) framework ](https://github.com/mala-project/mala)
 
 <img src="assets/img/logo_nu.png"   alt="NU logo"                       style="width: 20px; float: left; margin-right: 10px; margin-bottom: 0px; margin-top: 2px;">
-
 **NSF Graduate Research Fellow** @ *Northwestern University, [MTD Group](https://mtd.mccormick.northwestern.edu/)*\\
 ⇒ Developing [decoratypes, an extensible crystal structure taxonomy for site-based properties](https://doi.org/10.1103/14yr-q3z1)\\
 ⇒ Creating DFT+ML workflows for discovering and tuning ferroelectric materials\\
