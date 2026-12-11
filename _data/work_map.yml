@@ -18,6 +18,9 @@
 #   • Dates are years (YYYY); `present` for ongoing.
 #   • People shown on the page: co-authors of linked papers, plus anyone with a `role`.
 #     Collaborators with neither are skipped (the build warns).
+#   • collaborator_institutions: the other institutions a project worked with (ids from
+#     `institutions`). These are what the map shows for the project. Prefilled from paper
+#     co-authors; add partners who aren't on a paper. Leave out the project's own institution.
 #   • Lines marked "# TODO" or "# verify" are guesses or gaps for you to check.
 # =============================================================================
 
@@ -109,20 +112,6 @@ institutions:
     logo: logo_bsu.png
 
   # --- collaborator-only institutions (no position of yours, just people) ---
-  - id: casus
-    name: CASUS / Helmholtz-Zentrum Dresden-Rossendorf
-    short: CASUS
-    location: Görlitz, Germany
-    lat: 51.155
-    lon: 14.987
-
-  - id: ucsb
-    name: UC Santa Barbara
-    short: UCSB
-    location: Santa Barbara, CA, USA
-    lat: 34.414
-    lon: -119.849
-
   - id: unt
     name: University of North Texas
     short: UNT
@@ -143,6 +132,132 @@ institutions:
     location: Worcester, MA, USA
     lat: 42.275
     lon: -71.806
+
+  - id: solvus-global
+    name: Solvus Global
+    short: Solvus
+    location: Leominster, MA, USA
+    lat: 42.525 # city-level
+    lon: -71.76
+
+  - id: siemens
+    name: Siemens Government Technologies
+    short: Siemens
+    location: Reston, VA, USA # verify
+    lat: 38.959 # city-level
+    lon: -77.357
+
+  - id: oxylus
+    name: Oxylus Energy
+    short: Oxylus
+    location: New Haven, CT, USA
+    lat: 41.308 # city-level
+    lon: -72.928
+
+  - id: yale
+    name: Yale University
+    short: Yale
+    location: New Haven, CT, USA
+    lat: 41.316
+    lon: -72.922
+
+  - id: pidc
+    name: Pacific Industrial Development Corporation
+    short: PIDC
+    location: Ann Arbor, MI, USA
+    lat: 42.281 # city-level
+    lon: -83.748
+
+  - id: iastate
+    name: Iowa State University
+    short: ISU
+    location: Ames, IA, USA
+    lat: 42.027
+    lon: -93.648
+
+  - id: ames-lab
+    name: Ames National Laboratory
+    short: Ames Lab
+    location: Ames, IA, USA
+    lat: 42.03
+    lon: -93.649
+
+  - id: baylor
+    name: Baylor University
+    short: Baylor
+    location: Waco, TX, USA
+    lat: 31.548
+    lon: -97.115
+
+  - id: umich
+    name: University of Michigan
+    short: U-M
+    location: Ann Arbor, MI, USA
+    lat: 42.278
+    lon: -83.738
+
+  - id: columbia
+    name: Columbia University
+    short: Columbia
+    location: New York, NY, USA
+    lat: 40.808
+    lon: -73.962
+
+  - id: llnl
+    name: Lawrence Livermore National Laboratory
+    short: LLNL
+    location: Livermore, CA, USA
+    lat: 37.688
+    lon: -121.706
+
+  - id: lbnl
+    name: Lawrence Berkeley National Laboratory
+    short: Berkeley Lab
+    location: Berkeley, CA, USA
+    lat: 37.876
+    lon: -122.247
+
+  - id: quera
+    name: QuEra Computing
+    short: QuEra
+    location: Boston, MA, USA
+    lat: 42.352 # city-level
+    lon: -71.055
+
+  - id: msu
+    name: Michigan State University
+    short: MSU
+    location: East Lansing, MI, USA
+    lat: 42.701
+    lon: -84.482
+
+  - id: usc
+    name: University of Southern California
+    short: USC
+    location: Los Angeles, CA, USA
+    lat: 34.022
+    lon: -118.285
+
+  - id: azulene-labs
+    name: Azulene Labs
+    short: Azulene
+    location: Berkeley, CA, USA
+    lat: 37.871 # city-level
+    lon: -122.273
+
+  - id: casus
+    name: CASUS / Helmholtz-Zentrum Dresden-Rossendorf
+    short: CASUS
+    location: Görlitz, Germany
+    lat: 51.155
+    lon: 14.987
+
+  - id: ucsb
+    name: UC Santa Barbara
+    short: UCSB
+    location: Santa Barbara, CA, USA
+    lat: 34.414
+    lon: -119.849
 
   - id: mit
     name: Massachusetts Institute of Technology
@@ -188,7 +303,8 @@ positions:
         summary: Sequential learning workflows for designing glass nuclear waste forms.
         tags: [database construction, AI/ML modeling, glass, nuclear waste]
         publications: [kalahe2025, peterson2025]
-        collaborators: [] # non-co-author collaborators (must have a role), by id
+        collaborators: [] # PIs Vienna, Riley (PNNL) and Du (UNT) are co-authors on kalahe2025
+        collaborator_institutions: [unt, pnnl]
         funding: "DOE ARPA-E"
         links: []
 
@@ -199,6 +315,8 @@ positions:
         summary: AI/ML modeling of mechanical properties of cold-sprayed alloys designed from recycled scrap metal
         tags: [database construction, AI/ML modeling, alloys, additive manufacturing, uncertainty quantification]
         publications: [price2026]
+        collaborators: [] # add danielle-cote (WPI, PI) if she is not a price2026 co-author
+        collaborator_institutions: [wpi, solvus-global, siemens]
         funding: "DoW DARPA"
         links:
           - label: Code + data
@@ -211,7 +329,8 @@ positions:
         summary: Data infrastructure and multi-fidelity ML that link high-throughput catalyst screening to MEA and electrolyzer performance, for model-guided inverse design of electrocatalysts.
         tags: [database construction, AI/ML modeling, multi-fidelity learning, inverse design, electrocatalysis, uncertainty quantification]
         publications: []
-        collaborators: []
+        collaborators: [conor-rooney, hailiang-wang]
+        collaborator_institutions: [oxylus, yale, pidc]
         funding: "DOE ARPA-E"
         links: []
 
@@ -222,7 +341,8 @@ positions:
         summary: Data integration, ML modeling and sequential-learning design of experiments for nanoparticle-strengthened vanadium alloys for fusion reactors.
         tags: [database construction, AI/ML modeling, sequential/active learning, alloys, fusion]
         publications: []
-        collaborators: []
+        collaborators: [siddhartha-pathak, iver-anderson, stuart-maloy, dalong-zhang, kevin-field]
+        collaborator_institutions: [iastate, ames-lab, pnnl, baylor, umich]
         funding: "DOE ARPA-E"
         links: []
 
@@ -233,7 +353,8 @@ positions:
         summary: Magnetic materials database and ML models that rank candidate materials for quantum spin-dynamics simulation on neutral-atom quantum hardware.
         tags: [database construction, AI/ML modeling, magnetic materials, quantum computing]
         publications: []
-        collaborators: []
+        collaborators: [william-bailey, ilon-joseph, katherine-klymko, pedro-lopes]
+        collaborator_institutions: [columbia, llnl, lbnl, quera]
         funding: "DOE ARPA-E"
         links: []
 
@@ -244,7 +365,8 @@ positions:
         summary: Superconductor materials database and ML models for critical temperature that pick which candidates get quantum Krylov simulations on neutral-atom quantum hardware.
         tags: [database construction, AI/ML modeling, superconductors, quantum computing]
         publications: []
-        collaborators: []
+        collaborators: [roel-van-beeumen, ryan-larose, zhenglu-li, milan-kornjaca, nicolas-sawaya, norm-tubman]
+        collaborator_institutions: [lbnl, msu, usc, quera, azulene-labs]
         funding: "DOE ARPA-E"
         links: []
 
@@ -265,6 +387,7 @@ positions:
           binary-compound extension, and active learning (>95% accuracy with 95% less training data).
         tags: [AI/ML modeling, sequential/active learning, DFT]
         publications: [fiedler2023a]
+        collaborator_institutions: [casus]
         links:
           - label: MALA on GitHub
             url: https://github.com/mala-project/mala
@@ -285,6 +408,7 @@ positions:
         summary: Generalized anti-structures to higher arity compounds by developing a classification scheme for site-based properties.
         tags: [crystallography, bond valence analysis]
         publications: [miller2025]
+        collaborator_institutions: []
 
       - id: ferroelectrics
         title: Screening for novel ferroelectrics
@@ -293,6 +417,7 @@ positions:
         summary: Built closed-loop ML + DFT screening workflow; predicted strain-dependent ferroelectricity in 7 new candidates.
         tags: [ferroelectrics, DFT, sequential/active learning]
         publications: [miller2024] # thesis; TODO add paper when out
+        collaborator_institutions: []
 
       - id: gii
         title: Testing the limits of the Global Instability Index
@@ -301,6 +426,7 @@ positions:
         summary: Sensitivity of GII to bonding model, chemistry, structure and data source.
         tags: [structure-property, stability]
         publications: [miller2023]
+        collaborator_institutions: []
 
       - id: mit-classifier
         title: MIT compound database and classifier
@@ -309,6 +435,7 @@ positions:
         summary: Built database and ML model for classifying metals, insulations, and metal–insulator transition (MIT) materials.
         tags: [metal-insulator transition, AI/ML modeling, database construction]
         publications: [georgescu2021]
+        collaborator_institutions: [mit]
 
       - id: mgta2o6
         title: Carrier-induced MIT in trirutile MgTa2O6
@@ -317,6 +444,7 @@ positions:
         summary: First-principles study of electronic phase transitions across electron concentration in a superstructure of the well-known metal insulator transition (MIT)-hosting structure rutile. 
         tags: [metal-insulator transition, DFT]
         publications: [miller2022]
+        collaborator_institutions: []
 
       - id: bacos2
         title: Structural signatures of the IMT in BaCo1-xNixS2
@@ -325,6 +453,7 @@ positions:
         summary: DFT explanation of experimentally observed distortions and the new ground-state structure.
         tags: [metal-insulator transition, DFT]
         publications: [schueller2020]
+        collaborator_institutions: [ucsb]
 
       - id: trirutiles
         title: AB2X6 compounds and trirutile stabilization
@@ -333,6 +462,7 @@ positions:
         summary: Generated DFT dataset and ML model for stability of trirutile crystal structures.
         tags: [structure-property]
         publications: [schueller2021]
+        collaborator_institutions: [ucsb]
 
       - id: tolerance-factor
         title: Generalized tolerance factor (hackathon)
@@ -341,6 +471,7 @@ positions:
         summary: Symbolic-learning stability model built in 2 days with a 3-person team.
         tags: [AI/ML modeling, stability]
         publications: []
+        collaborator_institutions: []
 
   - id: bsu-reu
     title: Summer REU, molecular dynamics
@@ -356,6 +487,7 @@ positions:
         summary: Coarse-grained MD model and morphology phase diagram.
         tags: [molecular dynamics, polymers]
         publications: [miller2018]
+        collaborator_institutions: []
 
   - id: umn-reu
     title: Summer REU, perovskite synthesis
@@ -371,6 +503,7 @@ positions:
         summary: Synthesized and characterized perovskite thin films
         tags: [photovoltaics, thin films]
         collaborators: [holmes]
+        collaborator_institutions: []
 
   - id: ups-bs
     title: B.S. Physics & Mathematics, minor Computer Science
@@ -392,6 +525,7 @@ independent_projects:
     summary: Platform overview, including uncertainty-calibrated models and extrapolative validation.
     tags: [uncertainty quantification, sequential/active learning]
     publications: [venetos2026]
+    collaborator_institutions: []
 
   - id: pymatgen
     title: pymatgen (open-source contributor)
@@ -400,6 +534,7 @@ independent_projects:
     summary: Contributor to pymatgen, the open-source Python Materials Genomics library. # TODO what you contributed
     tags: [open-source software, DFT]
     publications: [george2026]
+    collaborator_institutions: [nu]
     links:
       - label: pymatgen on GitHub
         url: https://github.com/materialsproject/pymatgen
@@ -421,7 +556,7 @@ collaborators:
   - { id: cangi,      name: "Cangi, Attila",        institution: casus }
   - { id: saal,       name: "Saal, James E.",       institution: citrine, role: Research supervisor }
   - { id: kroenlein,  name: "Kroenlein, Kenneth",   institution: citrine }
-  - { id: musto,      name: "Musto, Marco",         institution: citrine }
+  - { id: musto,      name: "Musto, Marco",         institution: citrine}
   - { id: venetos,    name: "Venetos, Maxwell C.",  institution: citrine }
   - { id: seshadri,   name: "Seshadri, Ram",        institution: ucsb }
   - { id: schueller,  name: "Schueller, Emily C.",  institution: ucsb }
@@ -437,5 +572,22 @@ collaborators:
   - { id: rundensteiner, name: "Rundensteiner, Elke A.", institution: wpi }
   - { id: jankowski,  name: "Jankowski, Eric",      institution: bsu, role: REU advisor }
   - { id: holmes,     name: "Holmes, Russell",      institution: umn, role: REU advisor }
+  - { id: conor-rooney, name: "Rooney, Conor", institution: oxylus, role: PI }
+  - { id: hailiang-wang, name: "Wang, Hailiang", institution: yale, role: Co-PI }
+  - { id: siddhartha-pathak, name: "Pathak, Siddhartha", institution: iastate, role: PI }
+  - { id: iver-anderson, name: "Anderson, Iver", institution: ames-lab, role: Co-PI }
+  - { id: stuart-maloy, name: "Maloy, Stuart", institution: pnnl, role: Co-PI }
+  - { id: dalong-zhang, name: "Zhang, Dalong", institution: baylor, role: Co-PI }
+  - { id: kevin-field, name: "Field, Kevin", institution: umich, role: Collaborator }
+  - { id: william-bailey, name: "Bailey, William", institution: columbia, role: PI }
+  - { id: ilon-joseph, name: "Joseph, Ilon", institution: llnl, role: Co-PI } # project lead
+  - { id: katherine-klymko, name: "Klymko, Katherine", institution: lbnl, role: Co-PI }
+  - { id: pedro-lopes, name: "Lopes, Pedro", institution: quera, role: Co-PI } 
+  - { id: roel-van-beeumen, name: "Van Beeumen, Roel", institution: lbnl, role: PI }
+  - { id: ryan-larose, name: "LaRose, Ryan", institution: msu, role: Co-PI }
+  - { id: zhenglu-li, name: "Li, Zhenglu", institution: usc, role: Co-PI }
+  - { id: milan-kornjaca, name: "Kornjača, Milan", institution: quera, role: Co-PI }
+  - { id: nicolas-sawaya, name: "Sawaya, Nicolas", institution: azulene-labs, role: Co-PI }
+  - { id: norm-tubman, name: "Tubman, Norm", institution: null, role: Co-PI } # affiliation unknown
   # Co-authors not listed here still appear on their papers, just without a map pin.
   # Non-author collaborators: add them here WITH a role, then list their id in a project's `collaborators:`.

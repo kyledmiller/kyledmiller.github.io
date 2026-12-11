@@ -81,6 +81,11 @@
 .wm-inset-label { fill: var(--global-text-color-light); font-size: calc(11px * var(--u)); }
 
 
+.wm-link { fill: none; stroke: var(--global-text-color-light); stroke-width: calc(1.5px * var(--u)); stroke-opacity: 0.35; stroke-linecap: round; transition: stroke-opacity 0.2s, stroke 0.2s; }
+.wm-link.is-dense { stroke: var(--global-text-color); stroke-opacity: 0.9; stroke-width: calc(2px * var(--u)); }
+.wm-legend .wm-link { stroke-opacity: 0.6; }
+.wm-link-hit { fill: none; stroke: transparent; stroke-width: calc(12px * var(--u)); }
+
 .wm-pt { cursor: pointer; outline: none; }
 .wm-hit { fill: transparent; }
 .wm-pt-mine { fill: var(--global-theme-color); stroke: var(--global-bg-color); stroke-width: calc(2px * var(--u)); }
@@ -97,6 +102,16 @@
   stroke-linejoin: round;
   pointer-events: none;
 }
+
+/* The theme briefly animates *every* property on page load and on light/dark switches
+   (html.transition * { transition: all 750ms !important }). In SVG that includes each dot's
+   position and each line's shape, so the map would slide in from the corner. Opt the map out. */
+html.transition .wm-map-frame svg,
+html.transition .wm-map-frame svg * { transition: none !important; }
+
+/* collaborator labels: faint, shown only on hover/selection and during playback */
+.wm-pt-label-collab { fill: var(--global-text-color-light); font-weight: 400; font-size: calc(11px * var(--u)); opacity: 0; transition: opacity 0.25s; }
+.wm-pt.show-label .wm-pt-label-collab { opacity: 0.85; }
 
 .wm-tip {
   position: absolute;

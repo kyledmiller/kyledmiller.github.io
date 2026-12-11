@@ -1,7 +1,9 @@
 ---
 layout: about
 title: About
-permalink: /
+permalink: /about/
+nav: true
+nav_order: 1
 subtitle: Research Scientist @ Citrine Informatics &ensp;|&ensp; AI/ML + Materials ⇐ Collaborative research
 
 profile:
@@ -34,7 +36,7 @@ Materials design and discovery &ensp;|&ensp; Sequential/active learning &ensp;|&
 
 ### Current Work
 
-<img src="assets/img/logo_citrine.png" alt="Citrine Informatics logo"   style="width: 20px; float: left; margin-right: 8px; margin-bottom: 0px; margin-top: 2px;">
+<img src="{{ '/assets/img/logo_citrine.png' | relative_url }}" alt="Citrine Informatics logo"   style="width: 20px; float: left; margin-right: 8px; margin-bottom: 0px; margin-top: 2px;">
 **Research Scientist** @ *[Citrine Informatics](https://citrine.io/), [External Research Department](https://citrine.io/resources/research/)*\\
 ⇒ Designing AI/ML-driven development workflows for nuclear waste forms, catalysts, magnets, superconductors, and printed alloys\\
 ⇒ Managing ongoing projects & writing proposals for multi-institution interdisciplinary government grants\\
@@ -43,12 +45,12 @@ Materials design and discovery &ensp;|&ensp; Sequential/active learning &ensp;|&
 
 ### Recent Work
 
-<img src="assets/img/logo_sandia.png" alt="Sandia logo"                 style="width: 20px; float: left; margin-right: 9px; margin-bottom: 0px; margin-top: 2px;">
+<img src="{{ '/assets/img/logo_sandia.png' | relative_url }}" alt="Sandia logo"                 style="width: 20px; float: left; margin-right: 9px; margin-bottom: 0px; margin-top: 2px;">
 **Graduate Research Intern** @ *Sandia National Laboratories*\\
 ⇒ Building neural network surrogate models for electron-level simulation\\
 ⇒ Implementing active learning and data preprocessing techniques for the [Materials Learning Algorithms (MALA) framework ](https://github.com/mala-project/mala)
 
-<img src="assets/img/logo_nu.png"   alt="NU logo"                       style="width: 20px; float: left; margin-right: 10px; margin-bottom: 0px; margin-top: 2px;">
+<img src="{{ '/assets/img/logo_nu.png' | relative_url }}"   alt="NU logo"                       style="width: 20px; float: left; margin-right: 10px; margin-bottom: 0px; margin-top: 2px;">
 **NSF Graduate Research Fellow** @ *Northwestern University, [MTD Group](https://mtd.mccormick.northwestern.edu/)*\\
 ⇒ Developing [decoratypes, an extensible crystal structure taxonomy for site-based properties](https://doi.org/10.1103/14yr-q3z1)\\
 ⇒ Creating DFT+ML workflows for discovering and tuning ferroelectric materials\\

@@ -14,7 +14,7 @@ module WorkMap
   ALLOWED_KEYS = {
     'institution'  => %w[id name short location lat lon logo url],
     'position'     => %w[id title institution group group_url start end kind projects],
-    'project'      => %w[id title institution start end summary tags publications collaborators funding links],
+    'project'      => %w[id title institution start end summary tags publications collaborators collaborator_institutions funding links],
     'collaborator' => %w[id name institution role url],
     'phase'        => %w[id title summary positions projects],
   }.freeze
@@ -238,6 +238,16 @@ module WorkMap
         end
       end
 
+      partner_insts = Array(proj['collaborator_institutions']).map(&:to_s)
+      partner_insts.each do |iid|
+        if !institutions.key?(iid)
+          error("#{label}: collaborator_institutions lists unknown institution '#{iid}' (add it under institutions first)")
+        elsif iid == institution
+          warn("#{label}: collaborator_institutions includes the project's own institution '#{iid}'; it's already on the map")
+        end
+      end
+      warn("#{label}: collaborator_institutions has duplicates") if partner_insts.uniq.size != partner_insts.size
+
       {
         'id' => id,
         'title' => proj['title'],
@@ -250,6 +260,7 @@ module WorkMap
         'categories' => tags.map { |t| tag_category[t] }.compact.uniq,
         'publications' => pubs,
         'collaborators' => explicit,
+        'collaborator_institutions' => partner_insts.uniq,
         'funding' => proj['funding'],
         'links' => Array(proj['links']),
       }
@@ -377,8 +388,15 @@ module WorkMap
       end
 
       projects.each do |proj|
-        ids = proj['collaborators'] + proj['publications'].flat_map { |k| publications.dig(k, 'authors').to_a.map { |a| a['person'] } }.compact
+        coauthors = proj['publications'].flat_map { |k| publications.dig(k, 'authors').to_a.map { |a| a['person'] } }.compact
+        ids = proj['collaborators'] + coauthors
         proj['people'] = ids.uniq
+
+        # Keep collaborator_institutions in step with the papers: flag co-authors' institutions that aren't listed.
+        missing = coauthors.map { |pid| people.dig(pid, 'institution') }.compact.uniq - proj['collaborator_institutions'] - [proj['institution']]
+        if missing.any?
+          warn("project '#{proj['id']}': co-authors are at #{missing.join(', ')}, which #{missing.size == 1 ? "isn't" : "aren't"} in its collaborator_institutions")
+        end
         proj.delete('collaborators')
         proj['people'].each { |pid| people[pid]['projects'] |= [proj['id']] if people[pid] }
       end

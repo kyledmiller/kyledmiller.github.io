@@ -7,7 +7,7 @@
 (function () {
   "use strict";
 
-  const DWELL_MS = 6000; // time spent on each phase while playing
+  const HOLD_MS = 1000; // while playing, time a phase stays up after its animations finish
 
   const root = document.getElementById("work-map");
   if (!root) return;
@@ -51,7 +51,7 @@
     };
 
     // --------------------------------------------------------------- state
-    const state = { phase: "all", project: null, institution: null, playing: false, elapsed: 0 };
+    const state = { phase: "all", project: null, institution: null, playing: false, elapsed: 0, dwell: HOLD_MS };
     let timer = null;
     let lastTick = 0;
 
@@ -143,7 +143,7 @@
       segs.forEach((s) => {
         const on = s.dataset.phase === state.phase;
         s.setAttribute("aria-pressed", String(on));
-        s.querySelector(".wm-fill").style.width = on && state.playing ? `${(100 * state.elapsed) / DWELL_MS}%` : "0";
+        s.querySelector(".wm-fill").style.width = on && state.playing ? `${Math.min(100, (100 * state.elapsed) / state.dwell)}%` : "0";
       });
       playBtn.textContent = state.playing ? "❚❚ Pause" : "▶ Play";
       playBtn.setAttribute("aria-label", state.playing ? "Pause" : "Play through phases");
@@ -187,7 +187,7 @@
       const mine = data.positions.filter((p) => p.institution === i.id);
       const folks = peopleIn(state.phase).filter((f) => f.institution === i.id);
       const projs = projectsIn(state.phase).filter(
-        (p) => p.institution === i.id || p.people.some((pid) => people[pid]?.institution === i.id)
+        (p) => p.institution === i.id || p.collaborator_institutions.includes(i.id) || p.people.some((pid) => people[pid]?.institution === i.id)
       );
       const scope = state.phase === "all" ? "" : ` (${esc(phaseOf(state.phase).title.toLowerCase())})`;
       return `
@@ -273,7 +273,8 @@
       if (cardsToo) renderCards();
       else cards.querySelectorAll(".wm-card").forEach((c) => c.setAttribute("aria-current", String(c.dataset.project === state.project)));
       renderDetail();
-      views.forEach((v) => v.update(state));
+      // Views report how long their animations take; the player waits for the longest.
+      return views.reduce((busy, v) => Math.max(busy, v.update(state) || 0), 0);
     }
 
     // ------------------------------------------------------------- actions
@@ -283,7 +284,8 @@
       state.project = null;
       state.institution = null;
       state.elapsed = 0;
-      render();
+      const busy = render();
+      state.dwell = Math.max(busy, 500) + HOLD_MS; // 500 ms covers the cards fading in
       syncHash();
     }
 
@@ -319,15 +321,14 @@
     function play() {
       if (state.playing) return;
       // Start from the first phase unless resuming mid-phase.
-      if (state.phase === "all" || (state.phase === phases[phases.length - 1].id && state.elapsed === 0)) {
-        setPhase(phases[0].id, { fromPlayback: true });
-      }
-      state.playing = true;
+      const restart = state.phase === "all" || (state.phase === phases[phases.length - 1].id && state.elapsed === 0);
+      state.playing = true; // set first so views know this phase change is part of playback
       state.project = null;
       state.institution = null;
       lastTick = performance.now();
       timer = setInterval(tick, 100); // CSS transition smooths the fill between ticks
-      render({ cardsToo: false });
+      if (restart) setPhase(phases[0].id, { fromPlayback: true });
+      else render({ cardsToo: false });
     }
 
     function pause() {
@@ -335,6 +336,7 @@
       state.playing = false;
       clearInterval(timer);
       renderSegs();
+      views.forEach((v) => v.update(state)); // e.g. the map hides its playback-only labels
     }
 
     function tick() {
@@ -342,7 +344,7 @@
       const now = performance.now();
       state.elapsed += now - lastTick;
       lastTick = now;
-      if (state.elapsed >= DWELL_MS) {
+      if (state.elapsed >= state.dwell) {
         const i = phases.findIndex((p) => p.id === state.phase);
         if (i < phases.length - 1) {
           setPhase(phases[i + 1].id, { fromPlayback: true });
@@ -389,6 +391,18 @@
       segs[j].focus();
       e.preventDefault();
     });
+
+    // Hovering or focusing a project card lets the views highlight that project.
+    let hovered = null;
+    const hoverProject = (id) => {
+      if (id === hovered) return;
+      hovered = id;
+      views.forEach((v) => v.hover && v.hover(id));
+    };
+    cards.addEventListener("pointerover", (e) => hoverProject(e.target.closest(".wm-card")?.dataset.project || null));
+    cards.addEventListener("pointerleave", () => hoverProject(null));
+    cards.addEventListener("focusin", (e) => hoverProject(e.target.closest(".wm-card")?.dataset.project || null));
+    cards.addEventListener("focusout", () => hoverProject(null));
 
     cards.addEventListener("click", (e) => {
       const card = e.target.closest(".wm-card");
