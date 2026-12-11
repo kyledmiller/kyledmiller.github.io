@@ -1,29 +1,65 @@
 # =============================================================================
-# WORK MAP: one data source for the integrated timeline / projects /
-# publications / collaborator-map visualization.
+# WORK MAP: one data source for the /work/ page (animated map + topic map).
+# _plugins/work_map.rb checks this file on every build and stops with a clear
+# message if an id, tag, field name or year doesn't match.
 #
 # HOW IT FITS TOGETHER
-#   institutions  → places (map pins, logos). Everything else points here by id.
-#   positions     → timeline bars. Each position contains its projects.
-#   projects      → nested under a position; link to papers and people by id.
-#   collaborators → people, each tied to an institution.
+#   topics               → the only tags allowed on projects, grouped into categories.
+#   institutions         → places (map pins, logos). Everything else points here by id.
+#   positions            → where you were and when. Each position contains its projects.
+#   phases               → the steps the animation plays (undergrad, grad school, Citrine).
+#   independent_projects → projects not tied to a position (institution optional).
+#   collaborators        → people, each tied to an institution.
 #
 # RULES OF THUMB
 #   • ids are short, lowercase, no spaces (e.g. nu, rondinelli, decoratypes).
 #   • publications: use the bib key from _bibliography/papers.bib (e.g. miller2025).
-#     Title, authors, venue, thumbnail etc. are pulled from the bib, so don't repeat them here.
-#   • Co-authors on a linked paper are connected to the project automatically.
-#     Add someone under `collaborators:` only to give them an institution/role,
-#     or list them in a project's `collaborators:` if they are NOT a co-author.
-#   • Dates: YYYY or YYYY-MM. Use `present` for ongoing.
-#   • Anything optional can be deleted or left blank.
+#     Title, authors, venue, year, thumbnail are pulled from the bib.
+#   • Dates are years (YYYY); `present` for ongoing.
+#   • People shown on the page: co-authors of linked papers, plus anyone with a `role`.
+#     Collaborators with neither are skipped (the build warns).
 #   • Lines marked "# TODO" or "# verify" are guesses or gaps for you to check.
 # =============================================================================
+
+topics:
+  - category: Methods
+    tags:
+      - AI/ML modeling
+      - sequential/active learning
+      - multi-fidelity learning
+      - inverse design
+      - uncertainty quantification
+      - database construction
+      - DFT
+      - molecular dynamics
+      - crystallography
+      - bond valence analysis
+      - structure-property
+      - stability
+      - open-source software
+  - category: Materials
+    tags:
+      - glass
+      - alloys
+      - ferroelectrics
+      - metal-insulator transition
+      - magnetic materials
+      - superconductors
+      - polymers
+      - thin films
+  - category: Applications
+    tags:
+      - nuclear waste
+      - fusion
+      - additive manufacturing
+      - electrocatalysis
+      - quantum computing
+      - photovoltaics
 
 institutions:
   - id: citrine
     name: Citrine Informatics
-    location: Redwood City, CA, USA # verify
+    location: Redwood City, CA, USA 
     lat: 37.485
     lon: -122.236
     logo: logo_citrine.png # file in assets/img/
@@ -31,7 +67,7 @@ institutions:
 
   - id: sandia
     name: Sandia National Laboratories
-    location: Albuquerque, NM, USA # verify
+    location: Albuquerque, NM, USA
     lat: 35.05
     lon: -106.54
     logo: logo_sandia.png
@@ -104,6 +140,25 @@ institutions:
     lon: -71.094
 
 # -----------------------------------------------------------------------------
+# PHASES: the steps the animation plays through, in order. Every position and
+# every independent project must belong to exactly one phase. Years shown for a
+# phase are the span of its positions.
+phases:
+  - id: undergrad
+    title: Undergrad & REUs
+    positions: [ups-bs, umn-reu, bsu-reu]
+
+  - id: grad
+    title: Grad school
+    positions: [nu-phd, sandia-intern]
+    projects: [pymatgen] # independent projects that belong to this phase
+
+  - id: citrine
+    title: Citrine
+    positions: [citrine-rs]
+    projects: [citrine-platform]
+
+# -----------------------------------------------------------------------------
 positions:
   - id: citrine-rs
     title: Research Scientist
@@ -116,43 +171,70 @@ positions:
     projects:
       - id: waste-forms
         title: Durable nuclear waste forms
-        start: 2024 # verify
+        start: 2024
         end: present
-        summary: Sequential learning workflows for designing glass and glass-ceramic nuclear waste forms.
-        tags: [sequential learning, glass, nuclear waste]
+        summary: Sequential learning workflows for designing glass nuclear waste forms.
+        tags: [database construction, AI/ML modeling, glass, nuclear waste]
         publications: [kalahe2025, peterson2025]
-        collaborators: [] # non-co-author collaborators, by id
-        funding: # TODO e.g. "DOE ARPA-E ..."
+        collaborators: [] # non-co-author collaborators (must have a role), by id
+        funding: "DOE ARPA-E"
         links: []
 
       - id: cold-spray
-        title: Cold-spray process optimization (HUGO-CS)
-        start: 2024 # verify
+        title: Alloy design for additive manufacturing
+        start: 2024
         end: present
-        summary: Literature-derived dataset and LLM-assisted extraction for cold-spray process–property modeling.
-        tags: [LLM extraction, datasets, additive manufacturing]
+        summary: AI/ML modeling of mechanical properties of cold-sprayed alloys designed from recycled scrap metal
+        tags: [database construction, AI/ML modeling, alloys, additive manufacturing, uncertainty quantification]
         publications: [price2026]
-        funding: # TODO
+        funding: "DoW DARPA"
         links:
           - label: Code + data
             url: https://github.com/sprice134/HUGO
 
-      - id: citrine-platform
-        title: Citrine Platform methods
-        start: 2024 # verify
+      - id: electrocatalysts
+        title: Multi-fidelity electrocatalyst design
+        start: 2026
         end: present
-        summary: Platform overview, including uncertainty-calibrated models and extrapolative validation.
-        tags: [uncertainty quantification, sequential learning]
-        publications: [venetos2026]
+        summary: Data infrastructure and multi-fidelity ML that link high-throughput catalyst screening to MEA and electrolyzer performance, for model-guided inverse design of electrocatalysts.
+        tags: [database construction, AI/ML modeling, multi-fidelity learning, inverse design, electrocatalysis, uncertainty quantification]
+        publications: []
+        collaborators: []
+        funding: "DOE ARPA-E"
+        links: []
 
-      # TODO: add catalysts, magnets, superconductors, printed / fusion alloys
-      # - id: fusion-alloys
-      #   title:
-      #   start:
-      #   end:
-      #   summary:
-      #   tags: []
-      #   publications: []
+      - id: fusion-alloys
+        title: Vanadium alloys for nuclear fusion structural materials
+        start: 2025
+        end: present
+        summary: Data integration, ML modeling and sequential-learning design of experiments for nanoparticle-strengthened vanadium alloys for fusion reactors.
+        tags: [database construction, AI/ML modeling, sequential/active learning, alloys, fusion]
+        publications: []
+        collaborators: []
+        funding: "DOE ARPA-E"
+        links: []
+
+      - id: magnetic-materials
+        title: ML-guided magnetic materials discovery for quantum computing
+        start: 2026
+        end: present
+        summary: Magnetic materials database and ML models that rank candidate materials for quantum spin-dynamics simulation on neutral-atom quantum hardware.
+        tags: [database construction, AI/ML modeling, magnetic materials, quantum computing]
+        publications: []
+        collaborators: []
+        funding: "DOE ARPA-E"
+        links: []
+
+      - id: superconductors
+        title: Quantum-enabled superconductor discovery
+        start: 2026
+        end: present
+        summary: Superconductor materials database and ML models for critical temperature that pick which candidates get quantum Krylov simulations on neutral-atom quantum hardware.
+        tags: [database construction, AI/ML modeling, superconductors, quantum computing]
+        publications: []
+        collaborators: []
+        funding: "DOE ARPA-E"
+        links: []
 
   - id: sandia-intern
     title: Graduate R&D Intern
@@ -169,7 +251,7 @@ positions:
         summary: >
           Neural-network surrogates for electronic structure; data shuffling,
           binary-compound extension, and active learning (>95% accuracy with 95% less training data).
-        tags: [surrogate models, active learning, DFT]
+        tags: [AI/ML modeling, sequential/active learning, DFT]
         publications: [fiedler2023a]
         links:
           - label: MALA on GitHub
@@ -188,16 +270,16 @@ positions:
         title: "Decoratypes: an extensible crystal taxonomy"
         start: 2023
         end: 2025
-        summary: Generalized anti-structures to n-ary compounds and site-based properties; screened >80,000 structures.
-        tags: [crystal taxonomy, high-throughput, ML]
+        summary: Generalized anti-structures to higher arity compounds by developing a classification scheme for site-based properties.
+        tags: [crystallography, bond valence analysis]
         publications: [miller2025]
 
       - id: ferroelectrics
         title: Screening for novel ferroelectrics
         start: 2023
         end: 2025
-        summary: Closed-loop ML + DFT screening; strain-dependent ferroelectricity in 7 new candidates.
-        tags: [ferroelectric, DFT, sequential learning]
+        summary: Built closed-loop ML + DFT screening workflow; predicted strain-dependent ferroelectricity in 7 new candidates.
+        tags: [ferroelectrics, DFT, sequential/active learning]
         publications: [miller2024] # thesis; TODO add paper when out
 
       - id: gii
@@ -210,17 +292,17 @@ positions:
 
       - id: mit-classifier
         title: MIT compound database and classifier
-        start: 2019 # TODO
+        start: 2019
         end: 2021
-        summary: Database, features and ML model for thermally driven metal–insulator transitions.
-        tags: [metal-insulator transition, ML, datasets]
+        summary: Built database and ML model for classifying metals, insulations, and metal–insulator transition (MIT) materials.
+        tags: [metal-insulator transition, AI/ML modeling, database construction]
         publications: [georgescu2021]
 
       - id: mgta2o6
         title: Carrier-induced MIT in trirutile MgTa2O6
         start: 2019
         end: 2021
-        summary: Electronic and magnetic phases across electron doping; comparison to rutile.
+        summary: First-principles study of electronic phase transitions across electron concentration in a superstructure of the well-known metal insulator transition (MIT)-hosting structure rutile. 
         tags: [metal-insulator transition, DFT]
         publications: [miller2022]
 
@@ -234,9 +316,9 @@ positions:
 
       - id: trirutiles
         title: AB2X6 compounds and trirutile stabilization
-        start: 2020 # TODO
+        start: 2020
         end: 2021
-        summary: # TODO
+        summary: Generated DFT dataset and ML model for stability of trirutile crystal structures.
         tags: [structure-property]
         publications: [schueller2021]
 
@@ -245,7 +327,7 @@ positions:
         start: 2023
         end: 2023
         summary: Symbolic-learning stability model built in 2 days with a 3-person team.
-        tags: [symbolic regression, stability]
+        tags: [AI/ML modeling, stability]
         publications: []
 
   - id: bsu-reu
@@ -266,10 +348,17 @@ positions:
   - id: umn-reu
     title: Summer REU, perovskite synthesis
     institution: umn
-    start: # TODO year
-    end:
+    start: 2016
+    end: 2016
     kind: internship
-    projects: []
+    projects:
+      - id: perovskite
+        title: Lead-free perovskite synthesis
+        start: 2016
+        end: 2016
+        summary: Synthesized and characterized perovskite thin films
+        tags: [photovoltaics, thin films]
+        collaborators: [holmes]
 
   - id: ups-bs
     title: B.S. Physics & Mathematics, minor Computer Science
@@ -280,20 +369,45 @@ positions:
     projects: []
 
 # -----------------------------------------------------------------------------
+# Projects that stand on their own rather than under a position.
+# `institution` is optional: give one to place the project on the map.
+independent_projects:
+  - id: citrine-platform
+    title: "Citrine Platform: methods overview"
+    institution: citrine
+    start: 2026
+    end: 2026
+    summary: Platform overview, including uncertainty-calibrated models and extrapolative validation.
+    tags: [uncertainty quantification, sequential/active learning]
+    publications: [venetos2026]
+
+  - id: pymatgen
+    title: pymatgen (open-source contributor)
+    start: 2024 # the work; the paper came out in 2026
+    end: 2024
+    summary: Contributor to pymatgen, the open-source Python Materials Genomics library. # TODO what you contributed
+    tags: [open-source software, DFT]
+    publications: [george2026]
+    links:
+      - label: pymatgen on GitHub
+        url: https://github.com/materialsproject/pymatgen
+
+# -----------------------------------------------------------------------------
 # People. `name` should match how they appear in papers.bib (Last, First M.)
 # so co-authorship links up. Affiliation = at time of collaboration.
-# role (optional): advisor | mentor | collaborator | experimental collaborator | ...
+# Shown on the page only if they co-authored a linked paper OR have a `role`.
+# role: advisor | mentor | collaborator | experimental collaborator | ...
 collaborators:
   - { id: rondinelli, name: "Rondinelli, James M.", institution: nu, role: PhD advisor }
   - { id: puggioni,   name: "Puggioni, Danilo",     institution: nu }
   - { id: georgescu,  name: "Georgescu, Alexandru B.", institution: nu } # verify
   - { id: apley,      name: "Apley, Daniel W.",     institution: nu }
-  - { id: wagner,     name: "Wagner, Nicholas",     institution: nu } # verify
+  - { id: wagner,     name: "Wagner, Nicholas",     institution: nu }
   - { id: olivetti,   name: "Olivetti, Elsa A.",    institution: mit }
   - { id: modine,     name: "Modine, Normand A.",   institution: sandia, role: internship mentor } # verify role
   - { id: fiedler,    name: "Fiedler, Lenz",        institution: casus }
   - { id: cangi,      name: "Cangi, Attila",        institution: casus }
-  - { id: saal,       name: "Saal, James E.",       institution: citrine }
+  - { id: saal,       name: "Saal, James E.",       institution: citrine, role: Research supervisor }
   - { id: kroenlein,  name: "Kroenlein, Kenneth",   institution: citrine }
   - { id: musto,      name: "Musto, Marco",         institution: citrine }
   - { id: venetos,    name: "Venetos, Maxwell C.",  institution: citrine }
@@ -310,5 +424,6 @@ collaborators:
   - { id: cote,       name: "Cote, Danielle L.",    institution: wpi }
   - { id: rundensteiner, name: "Rundensteiner, Elke A.", institution: wpi }
   - { id: jankowski,  name: "Jankowski, Eric",      institution: bsu, role: REU advisor }
-  # TODO: remaining co-authors appear automatically (without an institution) until added here.
-  # Add non-author collaborators too, e.g. grant partners, then reference them by id in a project.
+  - { id: holmes,     name: "Holmes, Russell",      institution: umn, role: REU advisor }
+  # Co-authors not listed here still appear on their papers, just without a map pin.
+  # Non-author collaborators: add them here WITH a role, then list their id in a project's `collaborators:`.

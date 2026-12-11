@@ -1,0 +1,412 @@
+# Builds the data behind the /work/ page.
+#
+# Reads _data/work_map.yml and the scholar bibliography, checks that every id, tag,
+# field name and year is valid (stopping the build with a list of problems if not),
+# then:
+#   • writes /assets/json/work_map.json for the interactive views, and
+#   • exposes the same resolved data to Liquid as site.data["work_map_resolved"].
+require 'json'
+require 'set'
+require 'bibtex'
+
+module WorkMap
+  KINDS = %w[work education internship fellowship].freeze
+  ALLOWED_KEYS = {
+    'institution'  => %w[id name location lat lon logo url],
+    'position'     => %w[id title institution group group_url start end kind projects],
+    'project'      => %w[id title institution start end summary tags publications collaborators funding links],
+    'collaborator' => %w[id name institution role url],
+    'phase'        => %w[id title summary positions projects],
+  }.freeze
+
+  class Generator < Jekyll::Generator
+    safe true
+    priority :high
+
+    def generate(site)
+      data = site.data['work_map']
+      return unless data
+
+      @site = site
+      @errors = []
+      @warnings = []
+
+      bib = load_bibliography
+      topics, tag_category = resolve_topics(data['topics'] || [])
+      institutions = resolve_institutions(data['institutions'] || [])
+      collaborators = resolve_collaborators(data['collaborators'] || [], institutions)
+      positions, projects = resolve_positions_and_projects(data, institutions, tag_category, collaborators, bib)
+      publications = resolve_publications(projects, bib)
+      people = resolve_people(collaborators, projects, publications)
+      phases = resolve_phases(data['phases'] || [], positions, projects, publications)
+
+      report!
+
+      resolved = {
+        'phases' => phases,
+        'topics' => topics,
+        'institutions' => institutions.values,
+        'positions' => positions,
+        'projects' => projects,
+        'publications' => publications,
+        'people' => people,
+      }
+      site.data['work_map_resolved'] = resolved
+      write_json(resolved)
+    end
+
+    private
+
+    # ---------------------------------------------------------------- helpers
+
+    def error(msg) = @errors << msg
+    def warn(msg) = @warnings << msg
+
+    def check_keys(item, kind, label)
+      return error("#{label}: expected a mapping, got #{item.inspect}") unless item.is_a?(Hash)
+
+      unknown = item.keys.map(&:to_s) - ALLOWED_KEYS[kind]
+      error("#{label}: unknown field(s) #{unknown.join(', ')} (allowed: #{ALLOWED_KEYS[kind].join(', ')})") if unknown.any?
+    end
+
+    def check_id(item, seen, label)
+      id = item['id'].to_s
+      if id.empty?
+        error("#{label}: missing id")
+      elsif id !~ /\A[a-z0-9][a-z0-9_-]*\z/
+        error("#{label}: id '#{id}' must be lowercase letters, digits, - or _")
+      elsif seen.include?(id)
+        error("#{label}: duplicate id '#{id}'")
+      end
+      seen << id
+      id
+    end
+
+    # Returns an integer year, "present" or nil.
+    def normalize_date(value, edge, label)
+      case value.to_s.strip
+      when '' then error("#{label}: missing #{edge} year"); nil
+      when 'present' then edge == :end ? 'present' : (error("#{label}: start can't be 'present'"); nil)
+      when /\A(\d{4})\z/ then $1.to_i
+      else error("#{label}: #{edge} '#{value}' should be a year (YYYY) or present"); nil
+      end
+    end
+
+    def name_key(last, first)
+      "#{strip_tex(last).downcase.strip}|#{strip_tex(first).strip[0].to_s.downcase}"
+    end
+
+    # Minimal LaTeX → HTML/Unicode for titles and names.
+    def strip_tex(text)
+      s = text.to_s.dup
+      s.gsub!(/\\\(\s*_\\?\{(.+?)\\?\}\s*\\\)/) { "<sub>#{Regexp.last_match(1)}</sub>" }
+      s.gsub!(/\\\(\s*_(\w)\s*\\\)/) { "<sub>#{Regexp.last_match(1)}</sub>" }
+      s.gsub!('{\textendash}', '–')
+      s.gsub!('\textendash', '–')
+      s.gsub!('--', '–')
+      s.gsub!('\&', '&')
+      s.gsub!('\ ', ' ')
+      s.delete!('{}')
+      s.gsub(/\s+/, ' ').strip
+    end
+
+    # ------------------------------------------------------------- sections
+
+    def load_bibliography
+      scholar = @site.config['scholar'] || {}
+      path = File.join(@site.source, scholar['source'].to_s, scholar['bibliography'].to_s)
+      BibTeX.open(path)
+    rescue StandardError => e
+      error("could not read bibliography #{path}: #{e.message}")
+      BibTeX::Bibliography.new
+    end
+
+    def resolve_topics(raw)
+      tag_category = {}
+      topics = raw.map do |group|
+        category = group['category'].to_s
+        error('topics: a group is missing its category') if category.empty?
+        tags = Array(group['tags']).map(&:to_s)
+        tags.each do |tag|
+          error("topics: tag '#{tag}' is listed under both #{tag_category[tag]} and #{category}") if tag_category[tag]
+          tag_category[tag] = category
+        end
+        { 'category' => category, 'tags' => tags }
+      end
+      error('topics: no topics defined') if topics.empty?
+      [topics, tag_category]
+    end
+
+    def resolve_institutions(raw)
+      seen = Set.new
+      raw.each_with_object({}) do |inst, out|
+        label = "institution '#{inst.is_a?(Hash) ? inst['id'] : inst}'"
+        check_keys(inst, 'institution', label)
+        next unless inst.is_a?(Hash)
+
+        id = check_id(inst, seen, label)
+        error("#{label}: lat/lon must be numbers") unless inst['lat'].is_a?(Numeric) && inst['lon'].is_a?(Numeric)
+        logo = inst['logo'] && "#{@site.baseurl}/assets/img/#{inst['logo']}"
+        out[id] = inst.slice('id', 'name', 'location', 'lat', 'lon', 'url').merge('logo' => logo)
+      end
+    end
+
+    def resolve_collaborators(raw, institutions)
+      seen = Set.new
+      raw.each_with_object({}) do |person, out|
+        label = "collaborator '#{person.is_a?(Hash) ? (person['id'] || person['name']) : person}'"
+        check_keys(person, 'collaborator', label)
+        next unless person.is_a?(Hash)
+
+        id = check_id(person, seen, label)
+        last, first = person['name'].to_s.split(',', 2).map(&:strip)
+        error("#{label}: name should be 'Last, First'") if last.to_s.empty? || first.to_s.empty?
+        if person['institution'] && !institutions.key?(person['institution'])
+          error("#{label}: unknown institution '#{person['institution']}'")
+        end
+        out[id] = {
+          'id' => id,
+          'name' => "#{first} #{last}",
+          'institution' => person['institution'],
+          'role' => person['role'],
+          'url' => person['url'],
+          'key' => name_key(last.to_s, first.to_s),
+        }
+      end
+    end
+
+    def resolve_positions_and_projects(data, institutions, tag_category, collaborators, bib)
+      position_ids = Set.new
+      project_ids = Set.new
+      positions = []
+      projects = []
+
+      Array(data['positions']).each do |pos|
+        label = "position '#{pos.is_a?(Hash) ? pos['id'] : pos}'"
+        check_keys(pos, 'position', label)
+        next unless pos.is_a?(Hash)
+
+        id = check_id(pos, position_ids, label)
+        error("#{label}: unknown institution '#{pos['institution']}'") unless institutions.key?(pos['institution'])
+        error("#{label}: kind must be one of #{KINDS.join(', ')}") unless KINDS.include?(pos['kind'].to_s)
+        positions << {
+          'id' => id,
+          'title' => pos['title'],
+          'institution' => pos['institution'],
+          'group' => pos['group'],
+          'group_url' => pos['group_url'],
+          'kind' => pos['kind'],
+          'start' => normalize_date(pos['start'], :start, label),
+          'end' => normalize_date(pos['end'], :end, label),
+        }
+        Array(pos['projects']).each do |proj|
+          projects << resolve_project(proj, id, pos['institution'], project_ids, institutions, tag_category, collaborators, bib)
+        end
+      end
+
+      Array(data['independent_projects']).each do |proj|
+        projects << resolve_project(proj, nil, nil, project_ids, institutions, tag_category, collaborators, bib)
+      end
+
+      [positions, projects.compact.sort_by { |p| p['start'].to_s }.reverse]
+    end
+
+    def resolve_project(proj, position_id, default_institution, seen, institutions, tag_category, collaborators, bib)
+      label = "project '#{proj.is_a?(Hash) ? proj['id'] : proj}'"
+      check_keys(proj, 'project', label)
+      return nil unless proj.is_a?(Hash)
+
+      id = check_id(proj, seen, label)
+      institution = proj['institution'] || default_institution
+      if proj['institution'] && !institutions.key?(proj['institution'])
+        error("#{label}: unknown institution '#{proj['institution']}'")
+      end
+
+      tags = Array(proj['tags']).map(&:to_s)
+      warn("#{label}: no tags, so it won't appear in the topic map") if tags.empty?
+      tags.each { |t| error("#{label}: tag '#{t}' isn't listed under topics") unless tag_category.key?(t) }
+
+      pubs = Array(proj['publications']).map(&:to_s)
+      pubs.each { |k| error("#{label}: publication '#{k}' isn't in papers.bib") if bib[k].nil? }
+
+      explicit = Array(proj['collaborators']).map(&:to_s)
+      explicit.each do |cid|
+        if !collaborators.key?(cid)
+          error("#{label}: unknown collaborator '#{cid}'")
+        elsif collaborators[cid]['role'].to_s.empty?
+          error("#{label}: collaborator '#{cid}' is listed but has no role (non-co-authors need a role to be shown)")
+        end
+      end
+
+      {
+        'id' => id,
+        'title' => proj['title'],
+        'position' => position_id,
+        'institution' => institution,
+        'start' => normalize_date(proj['start'], :start, label),
+        'end' => normalize_date(proj['end'], :end, label),
+        'summary' => proj['summary'],
+        'tags' => tags,
+        'categories' => tags.map { |t| tag_category[t] }.compact.uniq,
+        'publications' => pubs,
+        'collaborators' => explicit,
+        'funding' => proj['funding'],
+        'links' => Array(proj['links']),
+      }
+    end
+
+    def resolve_publications(projects, bib)
+      scholar = @site.config['scholar'] || {}
+      self_last = Array(scholar['last_name']).map(&:to_s)
+      self_first = Array(scholar['first_name']).map(&:to_s)
+
+      keys = projects.flat_map { |p| p['publications'] }.uniq
+      keys.each_with_object({}) do |key, out|
+        entry = bib[key]
+        next unless entry
+
+        doi = entry[:doi].to_s
+        url = [entry[:website], entry[:url]].map(&:to_s).find { |u| !u.empty? } || (doi.empty? ? nil : "https://doi.org/#{doi}")
+        venue =
+          case entry.type
+          when :article then entry[:journal].to_s
+          when :phdthesis then 'PhD thesis'
+          else entry[:archiveprefix].to_s.empty? ? entry[:publisher].to_s : entry[:archiveprefix].to_s
+          end
+        authors = Array(entry.author).map do |n|
+          first = strip_tex(n.first)
+          last = strip_tex([n.prefix, n.last, n.suffix].compact.join(' '))
+          {
+            'name' => "#{first} #{last}".strip,
+            'self' => self_last.include?(strip_tex(n.last)) && self_first.include?(first),
+            'key' => name_key(n.last.to_s, n.first.to_s),
+          }
+        end
+        preview = entry[:preview].to_s
+        out[key] = {
+          'key' => key,
+          'title' => strip_tex(entry[:title]),
+          'venue' => strip_tex(venue),
+          'year' => entry[:year].to_s.to_i,
+          'authors' => authors,
+          'url' => url,
+          'preview' => preview.empty? ? nil : "#{@site.baseurl}/assets/img/publication_preview/#{preview}",
+        }
+      end
+    end
+
+    # Phases are the animation steps. Each position and independent project is
+    # assigned to exactly one; a position's projects follow their position.
+    def resolve_phases(raw, positions, projects, publications)
+      seen = Set.new
+      pos_by_id = positions.to_h { |p| [p['id'], p] }
+      proj_by_id = projects.to_h { |p| [p['id'], p] }
+
+      phases = raw.map do |ph|
+        label = "phase '#{ph.is_a?(Hash) ? ph['id'] : ph}'"
+        check_keys(ph, 'phase', label)
+        next unless ph.is_a?(Hash)
+
+        id = check_id(ph, seen, label)
+        error("#{label}: missing title") if ph['title'].to_s.empty?
+        error("#{label}: id is also a project id; pick a different one (both are used in page links)") if proj_by_id.key?(id)
+        pos_ids = Array(ph['positions']).map(&:to_s)
+        extra_ids = Array(ph['projects']).map(&:to_s)
+        error("#{label}: no positions") if pos_ids.empty?
+
+        pos_ids.each do |pid|
+          pos = pos_by_id[pid]
+          next error("#{label}: unknown position '#{pid}'") unless pos
+          next error("position '#{pid}' is in phases '#{pos['phase']}' and '#{id}'") if pos['phase']
+
+          pos['phase'] = id
+        end
+        extra_ids.each do |jid|
+          proj = proj_by_id[jid]
+          next error("#{label}: unknown project '#{jid}'") unless proj
+          next error("#{label}: project '#{jid}' belongs to a position; list only independent projects here") if proj['position']
+          next error("project '#{jid}' is in phases '#{proj['phase']}' and '#{id}'") if proj['phase']
+
+          proj['phase'] = id
+        end
+
+        members = pos_ids.filter_map { |pid| pos_by_id[pid] }
+        starts = members.map { |p| p['start'] }.grep(Integer)
+        ends = members.map { |p| p['end'] }
+        { 'id' => id, 'title' => ph['title'], 'summary' => ph['summary'],
+          'start' => starts.min, 'end' => ends.include?('present') ? 'present' : ends.grep(Integer).max }
+      end.compact
+
+      positions.each { |p| error("position '#{p['id']}' isn't in any phase") unless p['phase'] }
+      projects.each do |proj|
+        proj['phase'] ||= pos_by_id.dig(proj['position'], 'phase') if proj['position']
+        error("independent project '#{proj['id']}' isn't in any phase") unless proj['phase']
+      end
+      error('phases: none defined') if phases.empty?
+
+      # Counts for the caption.
+      phases.each do |ph|
+        mine = projects.select { |p| p['phase'] == ph['id'] }
+        pubs = mine.flat_map { |p| p['publications'] }.uniq
+        ph['counts'] = {
+          'positions' => positions.count { |p| p['phase'] == ph['id'] },
+          'projects' => mine.size,
+          'publications' => pubs.size,
+          'people' => mine.flat_map { |p| p['people'] }.uniq.size,
+        }
+      end
+      phases
+    end
+
+    # People shown: co-authors of a linked paper, or anyone with a role.
+    def resolve_people(collaborators, projects, publications)
+      by_key = collaborators.values.group_by { |c| c['key'] }
+      people = {}
+      collaborators.each_value do |c|
+        people[c['id']] = c.reject { |k, _| k == 'key' }.merge('publications' => [], 'projects' => [])
+      end
+
+      publications.each_value do |pub|
+        pub['authors'].each do |a|
+          match = by_key[a.delete('key')]&.first
+          next unless match && !a['self']
+
+          a['person'] = match['id']
+          people[match['id']]['publications'] |= [pub['key']]
+        end
+      end
+
+      projects.each do |proj|
+        ids = proj['collaborators'] + proj['publications'].flat_map { |k| publications.dig(k, 'authors').to_a.map { |a| a['person'] } }.compact
+        proj['people'] = ids.uniq
+        proj.delete('collaborators')
+        proj['people'].each { |pid| people[pid]['projects'] |= [proj['id']] if people[pid] }
+      end
+
+      people.values.select do |p|
+        keep = p['publications'].any? || !p['role'].to_s.empty?
+        warn("collaborator '#{p['id']}' isn't a co-author of any linked paper and has no role, so they're hidden") unless keep
+        keep
+      end
+    end
+
+    # --------------------------------------------------------------- output
+
+    def report!
+      @warnings.each { |w| Jekyll.logger.warn 'Work map:', w }
+      return if @errors.empty?
+
+      raise Jekyll::Errors::FatalException,
+            "_data/work_map.yml has #{@errors.size} problem(s):\n  - #{@errors.join("\n  - ")}"
+    end
+
+    def write_json(resolved)
+      page = Jekyll::PageWithoutAFile.new(@site, @site.source, 'assets/json', 'work_map.json')
+      page.content = JSON.pretty_generate(resolved)
+      page.data['layout'] = nil
+      page.data['sitemap'] = false
+      page.data['render_with_liquid'] = false
+      @site.pages << page
+    end
+  end
+end

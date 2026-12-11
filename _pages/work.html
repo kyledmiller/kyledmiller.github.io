@@ -1,0 +1,49 @@
+---
+layout: page
+permalink: /work/
+title: Work
+description: Where I've worked, what on, and with whom.
+nav: true
+nav_order: 2
+---
+
+{% assign wm = site.data.work_map_resolved %}
+
+<link rel="stylesheet" href="{{ '/assets/css/work_map.css' | relative_url | bust_file_cache }}">
+
+<!-- Interactive view (phase player; map and topic map to come). The list below is the no-JS version. -->
+<div id="work-map" data-src="{{ '/assets/json/work_map.json' | relative_url }}"></div>
+
+<div class="work-list">
+{% for pos in wm.positions %}
+  {% assign inst = wm.institutions | where: "id", pos.institution | first %}
+  <section class="work-position" id="{{ pos.id }}">
+    <h3>
+      {% if inst.logo %}<img src="{{ inst.logo }}" alt="" style="height: 1.1em; margin-right: 0.4em; vertical-align: -0.15em;">{% endif %}
+      {{ pos.title }} @ {{ inst.name }}
+    </h3>
+    <p class="text-muted">
+      {% if pos.group %}{% if pos.group_url %}<a href="{{ pos.group_url }}">{{ pos.group }}</a>{% else %}{{ pos.group }}{% endif %} · {% endif %}
+      {{ inst.location }} · {{ pos.start }}{% if pos.end != pos.start %}–{{ pos.end }}{% endif %}
+    </p>
+    {% assign projs = wm.projects | where: "position", pos.id %}
+    {% if projs.size > 0 %}
+    <ul>
+      {% for p in projs %}{% include work_project_item.liquid project=p wm=wm %}{% endfor %}
+    </ul>
+    {% endif %}
+  </section>
+{% endfor %}
+
+{% assign indep = wm.projects | where_exp: "p", "p.position == nil" %}
+{% if indep.size > 0 %}
+  <section class="work-position" id="independent">
+    <h3>Independent projects</h3>
+    <ul>
+      {% for p in indep %}{% include work_project_item.liquid project=p wm=wm %}{% endfor %}
+    </ul>
+  </section>
+{% endif %}
+</div>
+
+<script src="{{ '/assets/js/work_map.js' | relative_url | bust_file_cache }}" defer></script>

@@ -1,0 +1,27 @@
+{% assign p = include.project %}
+{% assign wm = include.wm %}
+<li id="{{ p.id }}">
+  <strong>{{ p.title }}</strong>
+  <span class="text-muted">
+    ({{ p.start }}{% if p.end != p.start %}–{{ p.end }}{% endif %}{% if p.funding %} · {{ p.funding }}{% endif %})
+  </span>
+  {% if p.summary %}<br>{{ p.summary }}{% endif %}
+  {% if p.tags.size > 0 %}<br><small class="text-muted">{{ p.tags | join: " · " }}</small>{% endif %}
+  {% if p.publications.size > 0 %}
+    <br><small>Papers:
+    {% for key in p.publications %}
+      {% assign pub = wm.publications[key] %}
+      <a href="{{ pub.url }}">{{ pub.title }}</a> <span class="text-muted">({{ pub.venue }}, {{ pub.year }})</span>{% unless forloop.last %}; {% endunless %}
+    {% endfor %}
+    </small>
+  {% endif %}
+  {% if p.people.size > 0 %}
+    <br><small>With:
+    {% for pid in p.people %}
+      {% assign person = wm.people | where: "id", pid | first %}
+      {% if person %}{{ person.name }}{% if person.role %} ({{ person.role }}){% endif %}{% unless forloop.last %}, {% endunless %}{% endif %}
+    {% endfor %}
+    </small>
+  {% endif %}
+  {% for link in p.links %}<br><small><a href="{{ link.url }}">{{ link.label }}</a></small>{% endfor %}
+</li>

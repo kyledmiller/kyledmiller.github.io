@@ -1,0 +1,129 @@
+/* /work/ page: phase player, caption, project cards, detail panel.
+   Colors come from the theme's CSS variables, so light/dark mode just works. */
+
+.wm-ready .work-list { display: none; }
+
+.wm { margin: 1rem 0 2rem; }
+
+/* ---- phase bar ---------------------------------------------------------- */
+.wm-bar { display: flex; gap: 0.5rem; align-items: stretch; flex-wrap: wrap; }
+
+.wm-play {
+  flex: 0 0 auto;
+  min-width: 5.5rem;
+  border: 1px solid var(--global-theme-color);
+  background: var(--global-theme-color);
+  color: var(--global-hover-text-color);
+  border-radius: 6px;
+  padding: 0.4rem 0.8rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+.wm-play:focus-visible, .wm-seg:focus-visible, .wm-card:focus-visible, .wm-back:focus-visible {
+  outline: 2px solid var(--global-theme-color);
+  outline-offset: 2px;
+}
+
+.wm-segs { display: flex; flex: 1 1 24rem; gap: 4px; min-width: 0; }
+
+.wm-seg {
+  position: relative;
+  overflow: hidden;
+  flex: 1 1 0;
+  min-width: 0;
+  border: 1px solid var(--global-divider-color);
+  background: var(--global-card-bg-color);
+  color: var(--global-text-color);
+  border-radius: 6px;
+  padding: 0.35rem 0.6rem;
+  text-align: left;
+  cursor: pointer;
+  line-height: 1.25;
+}
+.wm-seg.wm-all { flex: 0 0 auto; }
+.wm-seg-title { display: block; font-size: 0.9rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.wm-seg-years { display: block; font-size: 0.75rem; color: var(--global-text-color-light); }
+.wm-seg[aria-pressed="true"] { border-color: var(--global-theme-color); box-shadow: inset 0 0 0 1px var(--global-theme-color); }
+.wm-seg[aria-pressed="true"] .wm-seg-title { color: var(--global-theme-color); }
+.wm-seg > span { position: relative; z-index: 1; }
+
+/* progress fill while playing */
+.wm-fill {
+  position: absolute; inset: 0 auto 0 0;
+  width: 0;
+  background: var(--global-theme-color);
+  opacity: 0.18;
+  z-index: 0;
+  transition: width 0.1s linear;
+  pointer-events: none;
+}
+
+/* ---- caption ------------------------------------------------------------ */
+.wm-caption { margin: 0.9rem 0 0.75rem; min-height: 3rem; }
+.wm-caption h3 { margin: 0; font-size: 1.25rem; }
+.wm-caption p { margin: 0.15rem 0 0; color: var(--global-text-color-light); font-size: 0.9rem; }
+
+/* ---- body: cards + detail ----------------------------------------------- */
+.wm-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); gap: 1rem; align-items: start; }
+@media (max-width: 767px) {
+  .wm-body { grid-template-columns: minmax(0, 1fr); }
+  .wm-detail { position: static; order: -1; } /* detail above the cards on phones */
+  .wm-seg-title { white-space: normal; }
+}
+
+.wm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); gap: 0.6rem; list-style: none; padding: 0; margin: 0; }
+
+.wm-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-start;
+  width: 100%;
+  height: 100%;
+  text-align: left;
+  border: 1px solid var(--global-divider-color);
+  border-radius: 8px;
+  background: var(--global-card-bg-color);
+  color: var(--global-text-color);
+  padding: 0.6rem 0.7rem;
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s, opacity 0.3s;
+}
+.wm-card:hover { border-color: var(--global-theme-color); }
+.wm-card[aria-current="true"] { border-color: var(--global-theme-color); box-shadow: inset 0 0 0 1px var(--global-theme-color); }
+.wm-card-title { display: block; font-weight: 600; font-size: 0.92rem; line-height: 1.3; }
+.wm-card-meta { display: block; font-size: 0.78rem; color: var(--global-text-color-light); margin-top: 0.2rem; }
+
+.wm-tags { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.4rem; }
+.wm-tag { font-size: 0.7rem; padding: 0.05rem 0.4rem; border-radius: 999px; border: 1px solid var(--global-divider-color); color: var(--global-text-color-light); white-space: nowrap; }
+
+/* entering cards fade in */
+.wm-cards.wm-enter .wm-card { opacity: 0; transform: translateY(4px); }
+
+/* ---- detail panel ------------------------------------------------------- */
+.wm-detail {
+  border: 1px solid var(--global-divider-color);
+  border-radius: 8px;
+  background: var(--global-card-bg-color);
+  padding: 0.9rem 1rem;
+  font-size: 0.9rem;
+  position: sticky;
+  top: 4.5rem;
+}
+.wm-detail h4 { font-size: 1.05rem; font-weight: 600; margin: 0 0 0.25rem; }
+.wm-detail h5 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--global-text-color-light); margin: 0.9rem 0 0.35rem; }
+.wm-detail p { margin: 0.25rem 0; }
+.wm-detail ul { padding-left: 0; list-style: none; margin: 0; }
+.wm-detail li { margin: 0.35rem 0; }
+.wm-muted { color: var(--global-text-color-light); font-size: 0.82rem; }
+.wm-back { border: 0; background: none; color: var(--global-theme-color); padding: 0; font-size: 0.82rem; cursor: pointer; margin-bottom: 0.4rem; }
+
+.wm-pos { display: flex; gap: 0.6rem; align-items: flex-start; }
+.wm-pos img { width: 1.8rem; height: 1.8rem; object-fit: contain; flex: 0 0 auto; margin-top: 0.1rem; }
+
+.wm-pub { display: flex; gap: 0.6rem; align-items: flex-start; }
+.wm-pub img { width: 3.2rem; height: 3.2rem; object-fit: cover; border-radius: 4px; border: 1px solid var(--global-divider-color); flex: 0 0 auto; }
+
+@media (prefers-reduced-motion: reduce) {
+  .wm-card, .wm-fill { transition: none !important; }
+  .wm-cards.wm-enter .wm-card { opacity: 1; transform: none; }
+}
