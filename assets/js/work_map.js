@@ -1,6 +1,9 @@
 // /work/ page: plays through the phases in _data/work_map.yml (undergrad → grad school → Citrine).
 // Data comes from /assets/json/work_map.json, built by _plugins/work_map.rb.
 // Without JS, the plain list on the page is shown instead.
+//
+// Extra views (the map, later the topic map) live in their own files and register
+// themselves on window.WorkMapViews as  (element, ctx) => ({ update(state) }).
 (function () {
   "use strict";
 
@@ -48,7 +51,7 @@
     };
 
     // --------------------------------------------------------------- state
-    const state = { phase: "all", project: null, playing: false, elapsed: 0 };
+    const state = { phase: "all", project: null, institution: null, playing: false, elapsed: 0 };
     let timer = null;
     let lastTick = 0;
 
@@ -72,7 +75,10 @@
       </div>
       <div class="wm-caption" aria-live="polite"></div>
       <div class="wm-body">
-        <ul class="wm-cards" aria-label="Projects"></ul>
+        <div class="wm-main">
+          <div class="wm-views"></div>
+          <ul class="wm-cards" aria-label="Projects"></ul>
+        </div>
         <aside class="wm-detail" aria-live="polite"></aside>
       </div>`;
     document.body.classList.add("wm-ready");
@@ -83,10 +89,33 @@
     const cards = root.querySelector(".wm-cards");
     const detail = root.querySelector(".wm-detail");
 
-    // -------------------------------------------------------------- render
+    // ---------------------------------------------------------- scope helpers
     const phaseOf = (id) => (id === "all" ? all : phases.find((p) => p.id === id));
     const projectsIn = (id) => (id === "all" ? projects : projects.filter((p) => p.phase === id));
     const positionsIn = (id) => data.positions.filter((p) => id === "all" || p.phase === id);
+    const peopleIn = (id) => [...new Set(projectsIn(id).flatMap((p) => p.people))].map((pid) => people[pid]).filter(Boolean);
+
+    // ---------------------------------------------------------------- views
+    const ctx = {
+      data, inst, pos, people, projById, phases, reduceMotion,
+      phaseOf, projectsIn, positionsIn, peopleIn, esc, years, plural,
+      selectProject: (id) => setProject(id),
+      selectInstitution: (id) => setInstitution(id),
+      clearSelection: () => clearSelection(),
+    };
+    const viewsEl = root.querySelector(".wm-views");
+    const views = (window.WorkMapViews || [])
+      .map((makeView) => {
+        try {
+          return makeView(viewsEl, ctx);
+        } catch (err) {
+          console.warn("work map: a view failed to start", err);
+          return null;
+        }
+      })
+      .filter(Boolean);
+
+    // -------------------------------------------------------------- render
 
     function counts(id) {
       if (id !== "all") return phaseOf(id).counts;
@@ -148,7 +177,29 @@
 
     function renderDetail() {
       const p = state.project && projById[state.project];
-      detail.innerHTML = p ? projectDetail(p) : phaseDetail(state.phase);
+      const i = state.institution && inst[state.institution];
+      detail.innerHTML = p ? projectDetail(p) : i ? institutionDetail(i) : phaseDetail(state.phase);
+    }
+
+    const backLabel = () => (state.phase === "all" ? "All phases" : phaseOf(state.phase).title);
+
+    function institutionDetail(i) {
+      const mine = data.positions.filter((p) => p.institution === i.id);
+      const folks = peopleIn(state.phase).filter((f) => f.institution === i.id);
+      const projs = projectsIn(state.phase).filter(
+        (p) => p.institution === i.id || p.people.some((pid) => people[pid]?.institution === i.id)
+      );
+      const scope = state.phase === "all" ? "" : ` (${esc(phaseOf(state.phase).title.toLowerCase())})`;
+      return `
+        <button type="button" class="wm-back">← ${esc(backLabel())}</button>
+        <div class="wm-pos">
+          ${i.logo ? `<img src="${esc(i.logo)}" alt="">` : ""}
+          <div><h4>${i.url ? `<a href="${esc(i.url)}">${esc(i.name)}</a>` : esc(i.name)}</h4>
+          <p class="wm-muted">${esc(i.location)}</p></div>
+        </div>
+        ${mine.length ? `<h5>My positions here</h5><ul>${mine.map((p) => `<li>${esc(p.title)} <span class="wm-muted">${esc(years(p))}</span></li>`).join("")}</ul>` : ""}
+        ${folks.length ? `<h5>Collaborators${scope}</h5><p>${folks.map((f) => `${esc(f.name)}${f.role ? ` <span class="wm-muted">(${esc(f.role)})</span>` : ""}`).join("; ")}</p>` : ""}
+        ${projs.length ? `<h5>Projects${scope}</h5><ul>${projs.map((p) => `<li><button type="button" class="wm-link" data-project="${esc(p.id)}">${esc(p.title)}</button> <span class="wm-muted">${esc(years(p))}</span></li>`).join("")}</ul>` : ""}`;
     }
 
     function phaseDetail(id) {
@@ -182,7 +233,7 @@
       const papers = p.publications.map((k) => pubs[k]).filter(Boolean);
       const folks = p.people.map((id) => people[id]).filter(Boolean);
       return `
-        <button type="button" class="wm-back">← ${esc(phaseOf(state.phase).title === "All" ? "All phases" : phaseOf(state.phase).title)}</button>
+        <button type="button" class="wm-back">← ${esc(backLabel())}</button>
         <h4>${esc(p.title)}</h4>
         <p class="wm-muted">${where} · ${esc(years(p))}${p.funding ? ` · ${esc(p.funding)}` : ""}</p>
         ${p.summary ? `<p>${esc(p.summary)}</p>` : ""}
@@ -222,6 +273,7 @@
       if (cardsToo) renderCards();
       else cards.querySelectorAll(".wm-card").forEach((c) => c.setAttribute("aria-current", String(c.dataset.project === state.project)));
       renderDetail();
+      views.forEach((v) => v.update(state));
     }
 
     // ------------------------------------------------------------- actions
@@ -229,6 +281,7 @@
       if (!fromPlayback) pause();
       state.phase = id;
       state.project = null;
+      state.institution = null;
       state.elapsed = 0;
       render();
       syncHash();
@@ -241,7 +294,25 @@
       const phaseChanged = state.phase !== "all" && state.phase !== p.phase;
       if (phaseChanged) state.phase = p.phase;
       state.project = id;
+      state.institution = null;
       render({ cardsToo: phaseChanged });
+      syncHash();
+    }
+
+    function setInstitution(id) {
+      pause();
+      if (!inst[id]) return;
+      state.institution = id;
+      state.project = null;
+      render({ cardsToo: false });
+      syncHash();
+    }
+
+    function clearSelection() {
+      if (!state.project && !state.institution) return;
+      state.project = null;
+      state.institution = null;
+      render({ cardsToo: false });
       syncHash();
     }
 
@@ -253,6 +324,7 @@
       }
       state.playing = true;
       state.project = null;
+      state.institution = null;
       lastTick = performance.now();
       timer = setInterval(tick, 100); // CSS transition smooths the fill between ticks
       render({ cardsToo: false });
@@ -324,10 +396,9 @@
     });
 
     detail.addEventListener("click", (e) => {
-      if (!e.target.closest(".wm-back")) return;
-      state.project = null;
-      render({ cardsToo: false });
-      syncHash();
+      const link = e.target.closest(".wm-link[data-project]");
+      if (link) return setProject(link.dataset.project);
+      if (e.target.closest(".wm-back")) clearSelection();
     });
 
     window.addEventListener("hashchange", () => {

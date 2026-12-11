@@ -12,7 +12,7 @@ require 'bibtex'
 module WorkMap
   KINDS = %w[work education internship fellowship].freeze
   ALLOWED_KEYS = {
-    'institution'  => %w[id name location lat lon logo url],
+    'institution'  => %w[id name short location lat lon logo url],
     'position'     => %w[id title institution group group_url start end kind projects],
     'project'      => %w[id title institution start end summary tags publications collaborators funding links],
     'collaborator' => %w[id name institution role url],
@@ -147,7 +147,7 @@ module WorkMap
         id = check_id(inst, seen, label)
         error("#{label}: lat/lon must be numbers") unless inst['lat'].is_a?(Numeric) && inst['lon'].is_a?(Numeric)
         logo = inst['logo'] && "#{@site.baseurl}/assets/img/#{inst['logo']}"
-        out[id] = inst.slice('id', 'name', 'location', 'lat', 'lon', 'url').merge('logo' => logo)
+        out[id] = inst.slice('id', 'name', 'location', 'lat', 'lon', 'url').merge('short' => inst['short'] || inst['name'], 'logo' => logo)
       end
     end
 

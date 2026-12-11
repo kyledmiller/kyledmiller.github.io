@@ -59,6 +59,7 @@ topics:
 institutions:
   - id: citrine
     name: Citrine Informatics
+    short: Citrine # label on the map
     location: Redwood City, CA, USA 
     lat: 37.485
     lon: -122.236
@@ -67,6 +68,7 @@ institutions:
 
   - id: sandia
     name: Sandia National Laboratories
+    short: Sandia
     location: Albuquerque, NM, USA
     lat: 35.05
     lon: -106.54
@@ -75,6 +77,7 @@ institutions:
 
   - id: nu
     name: Northwestern University
+    short: Northwestern U.
     location: Evanston, IL, USA
     lat: 42.057
     lon: -87.675
@@ -83,6 +86,7 @@ institutions:
 
   - id: ups
     name: University of Puget Sound
+    short: U. of Puget Sound
     location: Tacoma, WA, USA
     lat: 47.262
     lon: -122.482
@@ -90,6 +94,7 @@ institutions:
 
   - id: umn
     name: University of Minnesota
+    short: U. of Minnesota
     location: Minneapolis, MN, USA
     lat: 44.974
     lon: -93.228
@@ -97,6 +102,7 @@ institutions:
 
   - id: bsu
     name: Boise State University
+    short: Boise State U.
     location: Boise, ID, USA
     lat: 43.603
     lon: -116.202
@@ -105,36 +111,42 @@ institutions:
   # --- collaborator-only institutions (no position of yours, just people) ---
   - id: casus
     name: CASUS / Helmholtz-Zentrum Dresden-Rossendorf
+    short: CASUS
     location: Görlitz, Germany
     lat: 51.155
     lon: 14.987
 
   - id: ucsb
     name: UC Santa Barbara
+    short: UCSB
     location: Santa Barbara, CA, USA
     lat: 34.414
     lon: -119.849
 
   - id: unt
     name: University of North Texas
+    short: UNT
     location: Denton, TX, USA
     lat: 33.208
     lon: -97.153
 
   - id: pnnl
     name: Pacific Northwest National Laboratory
+    short: PNNL
     location: Richland, WA, USA
     lat: 46.345
     lon: -119.279
 
   - id: wpi
     name: Worcester Polytechnic Institute
+    short: WPI
     location: Worcester, MA, USA
     lat: 42.275
     lon: -71.806
 
   - id: mit
     name: Massachusetts Institute of Technology
+    short: MIT
     location: Cambridge, MA, USA
     lat: 42.360
     lon: -71.094

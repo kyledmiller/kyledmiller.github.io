@@ -63,12 +63,67 @@
 .wm-caption h3 { margin: 0; font-size: 1.25rem; }
 .wm-caption p { margin: 0.15rem 0 0; color: var(--global-text-color-light); font-size: 0.9rem; }
 
-/* ---- body: cards + detail ----------------------------------------------- */
+/* ---- body: map + cards | detail ----------------------------------------- */
 .wm-body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); gap: 1rem; align-items: start; }
+.wm-main { min-width: 0; }
+
+/* ---- map ---------------------------------------------------------------- */
+/* --u = SVG units per screen pixel (set by work_map_geo.js), so strokes and text keep a fixed size. */
+.wm-map { --u: 1; margin: 0 0 0.9rem; }
+.wm-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.78rem; color: var(--global-text-color-light); margin-bottom: 0.35rem; }
+.wm-legend span { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
+.wm-legend svg { overflow: visible; }
+.wm-map-frame { position: relative; }
+.wm-map-frame > svg { display: block; width: 100%; height: auto; overflow: visible; }
+
+.wm-land { fill: var(--global-card-bg-color); stroke: var(--global-divider-color); stroke-width: calc(1px * var(--u)); }
+.wm-inset { fill: none; stroke: var(--global-divider-color); stroke-width: calc(1px * var(--u)); }
+.wm-inset-label { fill: var(--global-text-color-light); font-size: calc(11px * var(--u)); }
+
+
+.wm-pt { cursor: pointer; outline: none; }
+.wm-hit { fill: transparent; }
+.wm-pt-mine { fill: var(--global-theme-color); stroke: var(--global-bg-color); stroke-width: calc(2px * var(--u)); }
+.wm-pt-collab { fill: var(--global-card-bg-color); stroke: var(--global-text-color-light); stroke-width: calc(2px * var(--u)); }
+.wm-pt.is-selected .wm-pt-mine, .wm-pt.is-selected .wm-pt-collab,
+.wm-pt:focus-visible .wm-pt-mine, .wm-pt:focus-visible .wm-pt-collab { stroke: var(--global-text-color); stroke-width: calc(3px * var(--u)); }
+.wm-pt-label {
+  fill: var(--global-text-color);
+  font-size: calc(12px * var(--u));
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--global-bg-color);
+  stroke-width: calc(3px * var(--u));
+  stroke-linejoin: round;
+  pointer-events: none;
+}
+
+.wm-tip {
+  position: absolute;
+  z-index: 5;
+  max-width: 17rem;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid var(--global-divider-color);
+  border-radius: 6px;
+  background: var(--global-card-bg-color);
+  color: var(--global-text-color);
+  font-size: 0.8rem;
+  line-height: 1.35;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  pointer-events: none;
+}
+
+.wm-link { border: 0; background: none; padding: 0; color: var(--global-theme-color); text-align: left; cursor: pointer; }
+.wm-link:hover { text-decoration: underline; }
 @media (max-width: 767px) {
   .wm-body { grid-template-columns: minmax(0, 1fr); }
-  .wm-detail { position: static; order: -1; } /* detail above the cards on phones */
-  .wm-seg-title { white-space: normal; }
+  /* phones: map, then the detail card, then the project cards */
+  .wm-main { display: contents; }
+  .wm-views { order: 0; }
+  .wm-detail { position: static; order: 1; }
+  .wm-cards { order: 2; }
+  .wm-seg { padding: 0.3rem 0.45rem; }
+  .wm-seg-title { white-space: normal; font-size: 0.82rem; }
 }
 
 .wm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); gap: 0.6rem; list-style: none; padding: 0; margin: 0; }
