@@ -1,0 +1,389 @@
+// /work/ page: the topic timeline. Registers itself with work_map.js (see the note at the top there).
+//
+// What it draws
+//   • One row per tag, under its category and group (from `topics` in _data/work_map.yml).
+//   • Each project is a bar in every row it's tagged with, from its start year to its end year.
+//     Projects that overlap in time stack as thin lanes, so a busy topic gets visibly thicker.
+//   • Phases are shaded columns. The current phase is drawn fully, earlier phases fade back,
+//     later phases are hidden. During playback each project's bars draw in, one project at a time.
+// Hovering a bar or a card highlights that project's bars across every row; hovering a topic
+// highlights all its projects. Clicking a topic selects it (filters the cards); clicking a bar
+// selects the project.
+(function () {
+  "use strict";
+
+  const LANE_H = 4; // bar thickness
+  const LANE_GAP = 2;
+  const ROW_MIN = 18; // a one-lane row
+  const LABEL_H = 14; // narrow screens: the tag label sits above its bars
+  const NARROW = 480; // px; below this, labels go above the bars
+  const HEAD = 34; // phase names + years
+  const GROW = 600; // one project's bars drawing in
+  const STAGGER = 220; // between projects during playback
+  const FADE = 400;
+
+  (window.WorkMapViews = window.WorkMapViews || []).push(function topicsView(el, ctx) {
+    const d3 = window.d3;
+    if (!d3) return null;
+
+    const { data, phases, inst, esc, years } = ctx;
+    const dur = ctx.reduceMotion ? 0 : FADE;
+    const thisYear = new Date().getFullYear();
+    const endYear = (v) => (v === "present" ? thisYear : v);
+    const Y0 = Math.min(...phases.map((p) => p.start));
+    const Y1 = Math.max(thisYear, ...data.projects.filter((p) => p.end != null).map((p) => endYear(p.end))) + 1;
+    const phaseIdx = (id) => phases.findIndex((p) => p.id === id);
+
+    // Rows: category header, group header, tag rows. Bars: one per (tag, project), packed into lanes.
+    const rows = [];
+    const bars = [];
+    data.topics.forEach((cat) => {
+      rows.push({ kind: "cat", text: cat.category.toUpperCase() });
+      cat.groups.forEach((g) => {
+        rows.push({ kind: "group", text: g.name });
+        g.tags.forEach((tag) => {
+          const projs = data.projects
+            .filter((p) => p.tags.includes(tag) && p.start != null)
+            .sort((a, b) => a.start - b.start || endYear(a.end) - endYear(b.end));
+          const row = { kind: "tag", text: tag, tag, projects: projs };
+          const laneEnd = [];
+          projs.forEach((p) => {
+            const s = p.start;
+            const e = endYear(p.end ?? p.start) + 1; // a 2024–2024 project covers all of 2024
+            let lane = laneEnd.findIndex((end) => end <= s);
+            if (lane < 0) lane = laneEnd.push(e) - 1;
+            else laneEnd[lane] = e;
+            bars.push({ key: `${tag}|${p.id}`, row, project: p, s, e, lane });
+          });
+          row.lanes = Math.max(1, laneEnd.length);
+          rows.push(row);
+        });
+      });
+    });
+    const tagRows = rows.filter((r) => r.kind === "tag");
+
+    // Phase columns: each runs to the next phase's start (phases share their boundary year).
+    const bands = phases.map((ph, i) => ({ ph, s: ph.start, e: i < phases.length - 1 ? phases[i + 1].start : endYear(ph.end) + 1 }));
+
+    // ---------------------------------------------------------------- skeleton
+    const fig = document.createElement("figure");
+    fig.className = "wm-tl";
+    fig.innerHTML = `
+      <figcaption class="wm-legend">
+        <span><svg width="22" height="8" aria-hidden="true"><rect class="wm-tbar" x="1" y="2" width="20" height="${LANE_H}" rx="2"/></svg>A project, first to last year</span>
+        <span>Stacked bars: projects at the same time</span>
+        <span>Click a topic to filter the projects</span>
+      </figcaption>
+      <div class="wm-tl-frame">
+        <svg role="img" aria-labelledby="wm-tl-desc"><desc id="wm-tl-desc"></desc></svg>
+        <div class="wm-tip" role="tooltip" hidden></div>
+      </div>`;
+    el.appendChild(fig);
+    const frame = fig.querySelector(".wm-tl-frame");
+    const svg = d3.select(frame).select("svg");
+    const tip = fig.querySelector(".wm-tip");
+
+    const gBands = svg.append("g");
+    const gHead = svg.append("g");
+    const gRows = svg.append("g");
+    const gBars = svg.append("g");
+    const gHit = svg.append("g");
+
+    const band = gBands.selectAll("rect").data(bands).join("rect").attr("class", "wm-tl-band");
+    const divider = gBands.selectAll("line").data(bands.slice(1)).join("line").attr("class", "wm-tl-divider");
+    const phaseLabel = gHead.selectAll("text.wm-tl-phase").data(bands).join("text").attr("class", "wm-tl-phase").attr("text-anchor", "middle").text((b) => b.ph.title);
+
+    const rowG = gRows.selectAll("g").data(rows).join("g");
+    rowG.filter((r) => r.kind === "tag").append("rect").attr("class", "wm-tl-rowbg");
+    const rowText = rowG
+      .append("text")
+      .attr("class", (r) => (r.kind === "cat" ? "wm-tl-cat" : r.kind === "group" ? "wm-tl-group" : "wm-tl-tag"))
+      .text((r) => r.text);
+    const tagText = rowText.filter((r) => r.kind === "tag");
+
+    const bar = gBars
+      .selectAll("rect")
+      .data(bars, (b) => b.key)
+      .join("rect")
+      .attr("class", "wm-tbar")
+      .attr("rx", 2)
+      .attr("height", LANE_H)
+      .style("opacity", 0);
+
+    const hit = gHit
+      .selectAll("g")
+      .data(tagRows)
+      .join("g")
+      .attr("class", "wm-tl-row")
+      .attr("tabindex", 0)
+      .attr("role", "button")
+      .attr("aria-label", (r) => `${r.tag}: ${r.projects.length === 1 ? "1 project" : `${r.projects.length} projects`}. Select to filter.`);
+    hit.append("rect").attr("class", "wm-tl-hit");
+
+    // ----------------------------------------------------------------- layout
+    let ready = false;
+    let latest = null;
+    let x = null; // year → px
+    let x0 = 0; // where the time axis starts
+    const hover = { project: null, tag: null };
+    let prevPhase = null;
+
+    function layout() {
+      const W = frame.clientWidth;
+      if (!W) return false; // hidden tab: wait until shown
+      const narrow = W < NARROW;
+      const labelW = narrow ? 0 : Math.min(W * 0.42, d3.max(tagText.nodes(), (n) => n.getComputedTextLength()) + 22);
+      x0 = labelW;
+      x = d3.scaleLinear([Y0, Y1], [x0 + 2, W - 2]);
+
+      // Rows, top to bottom.
+      let y = HEAD;
+      rows.forEach((r, i) => {
+        if (r.kind === "cat") {
+          y += i ? 10 : 2;
+          r.top = y;
+          r.h = 18;
+        } else if (r.kind === "group") {
+          r.top = y;
+          r.h = 18;
+        } else {
+          const lanesH = r.lanes * LANE_H + (r.lanes - 1) * LANE_GAP;
+          const inner = Math.max(ROW_MIN, lanesH + 10);
+          r.top = y;
+          r.h = (narrow ? LABEL_H : 0) + inner;
+          r.barTop = y + (narrow ? LABEL_H : 0) + (inner - lanesH) / 2;
+        }
+        y += r.h;
+      });
+      const H = y + 4;
+      svg.attr("width", W).attr("height", H).attr("viewBox", `0 0 ${W} ${H}`);
+
+      rowText
+        .attr("x", (r) => (r.kind === "tag" ? 10 : 0))
+        .attr("y", (r) => (r.kind === "cat" ? r.top + 13 : r.kind === "group" ? r.top + 13 : narrow ? r.top + 11 : r.top + (r.h + 8) / 2));
+      rowG.select(".wm-tl-rowbg").attr("x", 0).attr("y", (r) => r.top).attr("width", W).attr("height", (r) => r.h);
+
+      band.attr("x", (b) => x(b.s)).attr("width", (b) => x(b.e) - x(b.s)).attr("y", 0).attr("height", H);
+      divider.attr("x1", (b) => x(b.s)).attr("x2", (b) => x(b.s)).attr("y1", 0).attr("y2", H);
+      phaseLabel.attr("x", (b) => (x(b.s) + x(b.e)) / 2).attr("y", 11).style("display", null);
+      phaseLabel.style("display", function (b) {
+        return this.getComputedTextLength() + 6 > x(b.e) - x(b.s) ? "none" : null; // doesn't fit: the phase bar names it
+      });
+
+      // Year labels, as dense as fits, centred on their year.
+      const pxPerYear = x(Y0 + 1) - x(Y0);
+      const step = [1, 2, 4, 5, 10].find((k) => k * pxPerYear >= 34) || 10;
+      const ticks = d3.range(Y0, Y1).filter((yr) => (yr - Y0) % step === 0);
+      gHead
+        .selectAll("text.wm-tl-year")
+        .data(ticks)
+        .join("text")
+        .attr("class", "wm-tl-year")
+        .attr("text-anchor", "middle")
+        .attr("x", (yr) => x(yr + 0.5))
+        .attr("y", 27)
+        .text((yr) => yr);
+
+      bars.forEach((b) => {
+        b.x = x(b.s) + 1;
+        b.w = Math.max(3, x(b.e) - x(b.s) - 2); // a 1-px gap between back-to-back projects
+        b.y = b.row.barTop + b.lane * (LANE_H + LANE_GAP);
+      });
+      bar.attr("x", (b) => b.x).attr("y", (b) => b.y);
+      hit.select("rect").attr("x", 0).attr("y", (r) => r.top).attr("width", W).attr("height", (r) => r.h);
+      return true;
+    }
+
+    new ResizeObserver(() => {
+      if (!layout()) return;
+      const first = !ready;
+      ready = true;
+      if (latest) update(latest, true); // after a resize, show the current state without animating
+      if (first) emphasize();
+    }).observe(frame);
+
+    // -------------------------------------------------------------- emphasis
+
+    // Projects to highlight: what's hovered, else what's selected.
+    function hotProjects() {
+      const s = latest || {};
+      const withTag = (tag) => new Set(data.projects.filter((p) => p.tags.includes(tag)).map((p) => p.id));
+      if (hover.project) return new Set([hover.project]);
+      if (hover.tag) return withTag(hover.tag);
+      if (s.project) return new Set([s.project]);
+      if (s.tag) return withTag(s.tag);
+      if (s.institution) {
+        const id = s.institution;
+        return new Set(
+          ctx
+            .projectsIn(s.phase)
+            .filter((p) => p.institution === id || p.collaborator_institutions.includes(id) || p.people.some((pid) => ctx.people[pid]?.institution === id))
+            .map((p) => p.id)
+        );
+      }
+      return null;
+    }
+
+    function emphasize() {
+      const s = latest || {};
+      const hot = hotProjects();
+      svg.classed("has-focus", !!hot);
+      bar.classed("is-hot", (b) => !!hot && hot.has(b.project.id));
+      tagText.classed("is-hot", (r) => !!hot && r.projects.some((p) => hot.has(p.id)));
+      rowG
+        .select(".wm-tl-rowbg")
+        .classed("is-hover", (r) => r.tag === hover.tag)
+        .classed("is-selected", (r) => r.tag === s.tag);
+    }
+
+    // ------------------------------------------------------------- pointer
+
+    // The bar under the pointer in a row, if any (only bars on screen count).
+    function barAt(r, px, py) {
+      if (px < x0) return null;
+      const yr = x.invert(px);
+      const inRow = bars.filter((b) => b.row === r && b.on && yr >= b.s && yr < b.e);
+      if (!inRow.length) return null;
+      const lane = Math.floor((py - r.barTop) / (LANE_H + LANE_GAP));
+      return inRow.find((b) => b.lane === lane) || d3.least(inRow, (b) => Math.abs(b.lane - lane));
+    }
+
+    let under = null; // the bar the pointer last touched
+    hit
+      .on("pointermove", function (e, r) {
+        const [px, py] = d3.pointer(e, svg.node());
+        under = barAt(r, px, py);
+        const project = under ? under.project.id : null;
+        const tag = under ? null : r.tag;
+        if (project !== hover.project || tag !== hover.tag) {
+          hover.project = project;
+          hover.tag = tag;
+          emphasize();
+        }
+        showTip(e.clientX, e.clientY, under ? barTip(under) : tagTip(r));
+      })
+      .on("pointerleave", () => {
+        under = null;
+        hover.project = hover.tag = null;
+        hideTip();
+        emphasize();
+      })
+      .on("click", (e, r) => {
+        e.stopPropagation();
+        hideTip();
+        if (under) ctx.selectProject(under.project.id);
+        else ctx.selectTag(r.tag);
+      })
+      .on("keydown", (e, r) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          ctx.selectTag(r.tag);
+        }
+      })
+      .on("focus", (e, r) => {
+        hover.tag = r.tag;
+        emphasize();
+      })
+      .on("blur", () => {
+        hover.tag = null;
+        emphasize();
+      });
+    svg.on("click", () => ctx.clearSelection());
+
+    function showTip(cx, cy, html) {
+      tip.innerHTML = html;
+      tip.hidden = false;
+      const f = frame.getBoundingClientRect();
+      const left = cx - f.left - tip.offsetWidth / 2;
+      const top = cy - f.top - tip.offsetHeight - 14;
+      tip.style.left = `${Math.max(4, Math.min(left, f.width - tip.offsetWidth - 4))}px`;
+      tip.style.top = `${top < 0 ? cy - f.top + 18 : top}px`;
+    }
+    function hideTip() {
+      tip.hidden = true;
+    }
+
+    function barTip(b) {
+      const p = b.project;
+      const where = p.institution ? inst[p.institution]?.short : "Independent";
+      return `<strong>${esc(p.title)}</strong><br><span class="wm-muted">${esc(where)} · ${esc(years(p))}</span>`;
+    }
+    function tagTip(r) {
+      const n = r.projects.length;
+      return `<strong>${esc(r.tag)}</strong><br><span class="wm-muted">${esc(ctx.tagCategory[r.tag])}</span><br>${n === 1 ? "1 project" : `${n} projects`}`;
+    }
+
+    // ---------------------------------------------------------------- update
+
+    function update(state, instant = false) {
+      const cur = state.phase === "all" ? Infinity : phaseIdx(state.phase);
+      const status = (ph) => (state.phase === "all" || ph === state.phase ? "current" : phaseIdx(ph) < cur ? "past" : "future");
+      const OPACITY = { current: 1, past: 0.3, future: 0 };
+
+      // Playback builds the phase up one project at a time, in date order.
+      const seq = !!(state.playing && dur && !instant && state.phase !== "all");
+      if (seq && prevPhase === "all") bar.interrupt().style("opacity", 0); // start from nothing
+      prevPhase = state.phase;
+      const queue = ctx.projectsIn(state.phase).slice().sort((a, b) => a.start - b.start || endYear(a.end) - endYear(b.end));
+      const at = new Map(queue.map((p, i) => [p.id, i * STAGGER]));
+      const busy = seq && queue.length ? (queue.length - 1) * STAGGER + GROW : 0;
+
+      bar.each(function (b) {
+        const node = d3.select(this);
+        const to = OPACITY[status(b.project.phase)];
+        const from = +node.style("opacity");
+        b.on = to > 0;
+        node.interrupt();
+        if (seq && to > 0 && from === 0) {
+          node
+            .style("opacity", 1)
+            .attr("width", 0)
+            .transition()
+            .delay(at.get(b.project.id) ?? 0)
+            .duration(GROW)
+            .ease(d3.easeCubicOut)
+            .attr("width", b.w);
+        } else {
+          node.attr("width", b.w).transition().duration(instant ? 0 : dur).style("opacity", to);
+        }
+      });
+
+      // Topic labels: full strength when the phase has them, faded otherwise. During playback a
+      // label lights up when its first bar starts drawing.
+      tagText.each(function (r) {
+        const sts = r.projects.map((p) => status(p.phase));
+        const to = sts.includes("current") ? 1 : sts.includes("past") ? 0.55 : 0.35;
+        const firstAt = seq ? d3.min(r.projects.filter((p) => at.has(p.id)), (p) => at.get(p.id)) : null;
+        const node = d3.select(this).interrupt();
+        if (firstAt != null) node.style("opacity", 0.35).transition().delay(firstAt).duration(200).style("opacity", to);
+        else node.transition().duration(instant ? 0 : dur).style("opacity", to);
+      });
+      hit.style("cursor", null);
+
+      band.classed("is-current", (b) => b.ph.id === state.phase);
+      phaseLabel.classed("is-current", (b) => b.ph.id === state.phase);
+      emphasize();
+
+      // Text alternative
+      const on = tagRows.filter((r) => r.projects.some((p) => status(p.phase) === "current")).map((r) => r.tag);
+      svg
+        .select("desc")
+        .text(`Topics${state.phase === "all" ? "" : ` in ${ctx.phaseOf(state.phase).title}`}, by year: ${on.join(", ") || "none"}.`);
+      return busy;
+    }
+
+    return {
+      label: "Topics",
+      // Returns how long (ms) the animations it just started will take.
+      update(state) {
+        latest = { phase: state.phase, project: state.project, institution: state.institution, tag: state.tag, playing: state.playing };
+        return ready ? update(latest) : 0;
+      },
+      // Called by work_map.js when a project card is hovered or focused (null when it leaves).
+      hover(projectId) {
+        hover.project = projectId;
+        if (ready) emphasize();
+      },
+    };
+  });
+})();

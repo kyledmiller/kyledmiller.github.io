@@ -135,7 +135,7 @@ html.transition .wm-map-frame svg * { transition: none !important; }
   /* phones: map, then the detail card, then the project cards */
   .wm-main { display: contents; }
   .wm-views { order: 0; }
-  .wm-detail { position: static; order: 1; }
+  .wm-side { position: static; order: 1; max-height: none; overflow: visible; }
   .wm-cards { order: 2; }
   .wm-seg { padding: 0.3rem 0.45rem; }
   .wm-seg-title { white-space: normal; font-size: 0.82rem; }
@@ -165,9 +165,39 @@ html.transition .wm-map-frame svg * { transition: none !important; }
 
 .wm-tags { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.4rem; }
 .wm-tag { font-size: 0.7rem; padding: 0.05rem 0.4rem; border-radius: 999px; border: 1px solid var(--global-divider-color); color: var(--global-text-color-light); white-space: nowrap; }
+button.wm-tag { background: none; font-family: inherit; line-height: inherit; cursor: pointer; }
+button.wm-tag:hover, button.wm-tag:focus-visible { border-color: var(--global-theme-color); color: var(--global-theme-color); outline: none; }
 
 /* entering cards fade in */
 .wm-cards.wm-enter .wm-card { opacity: 0; transform: translateY(4px); }
+
+/* ---- side column: detail card, then the phase's publications ------------- */
+.wm-side {
+  position: sticky;
+  top: 4.5rem;
+  max-height: calc(100vh - 5.5rem);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.wm-pubs {
+  border: 1px solid var(--global-divider-color);
+  border-radius: 8px;
+  background: var(--global-card-bg-color);
+  padding: 0.7rem 1rem 0.6rem;
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+.wm-pubs h5 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--global-text-color-light); margin: 0 0 0.4rem; }
+.wm-count { font-weight: 400; letter-spacing: 0; }
+.wm-pubs ol { list-style: none; padding: 0; margin: 0; }
+.wm-pubs li { margin: 0 0 0.45rem; }
+.wm-pubs li:last-child { margin-bottom: 0; }
+.wm-pubs li > a { color: var(--global-text-color); }
+.wm-pubs li > a:hover { color: var(--global-theme-color); }
+.wm-pubs .wm-muted { display: block; font-size: 0.75rem; }
 
 /* ---- detail panel ------------------------------------------------------- */
 .wm-detail {
@@ -176,8 +206,6 @@ html.transition .wm-map-frame svg * { transition: none !important; }
   background: var(--global-card-bg-color);
   padding: 0.9rem 1rem;
   font-size: 0.9rem;
-  position: sticky;
-  top: 4.5rem;
 }
 .wm-detail h4 { font-size: 1.05rem; font-weight: 600; margin: 0 0 0.25rem; }
 .wm-detail h5 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--global-text-color-light); margin: 0.9rem 0 0.35rem; }
@@ -197,3 +225,43 @@ html.transition .wm-map-frame svg * { transition: none !important; }
   .wm-card, .wm-fill { transition: none !important; }
   .wm-cards.wm-enter .wm-card { opacity: 1; transform: none; }
 }
+
+/* ---- view tabs (Map | Topics) --------------------------------------------- */
+.wm-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--global-divider-color); margin-bottom: 0.6rem; }
+.wm-tabs [role="tab"] {
+  border: 0;
+  border-bottom: 2px solid transparent;
+  margin-bottom: -1px;
+  background: none;
+  color: var(--global-text-color-light);
+  padding: 0.3rem 0.75rem;
+  font-size: 0.88rem;
+  cursor: pointer;
+}
+.wm-tabs [role="tab"][aria-selected="true"] { color: var(--global-theme-color); border-bottom-color: var(--global-theme-color); font-weight: 600; }
+.wm-tabs [role="tab"]:focus-visible { outline: 2px solid var(--global-theme-color); outline-offset: -2px; }
+
+/* ---- topic timeline ------------------------------------------------------- */
+.wm-tl { margin: 0 0 0.9rem; }
+.wm-tl-frame { position: relative; }
+.wm-tl-frame > svg { display: block; width: 100%; overflow: visible; }
+.wm-tl-band { fill: var(--global-theme-color); opacity: 0; transition: opacity 0.3s; }
+.wm-tl-band.is-current { opacity: 0.07; }
+.wm-tl-divider { stroke: var(--global-divider-color); stroke-width: 1px; }
+.wm-tl-year, .wm-tl-phase { fill: var(--global-text-color-light); font-size: 11px; }
+.wm-tl-phase.is-current { fill: var(--global-theme-color); font-weight: 600; }
+.wm-tl-cat { fill: var(--global-text-color-light); font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; }
+.wm-tl-group { fill: var(--global-text-color); font-size: 12px; font-weight: 600; }
+.wm-tl-tag { fill: var(--global-text-color); font-size: 12px; pointer-events: none; }
+.wm-tl-tag.is-hot { font-weight: 600; }
+.wm-tl-rowbg { fill: var(--global-theme-color); opacity: 0; pointer-events: none; }
+.wm-tl-rowbg.is-hover { opacity: 0.05; }
+.wm-tl-rowbg.is-selected { opacity: 0.11; }
+.wm-tbar { fill: var(--global-theme-color); pointer-events: none; transition: fill-opacity 0.2s; }
+.wm-tl svg.has-focus .wm-tbar:not(.is-hot) { fill-opacity: 0.22; }
+.wm-tl-hit { fill: transparent; cursor: pointer; }
+.wm-tl-row { outline: none; }
+.wm-tl-row:focus-visible .wm-tl-hit { stroke: var(--global-theme-color); stroke-width: 2px; }
+/* same opt-out from the theme's page-load transition as the map */
+html.transition .wm-tl svg,
+html.transition .wm-tl svg * { transition: none !important; }

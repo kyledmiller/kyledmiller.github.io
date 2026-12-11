@@ -47,7 +47,7 @@
     let latest = null;
     let drawn = null; // things computed once the geometry is in
     const hover = { project: null, institution: null, link: null }; // what the pointer is over
-    const current = { u: 1 }; // SVG units per screen pixel, kept up to date on resize
+    const current = { u: 1, sized: false }; // u = SVG units per screen pixel, kept up to date on resize
     let prevPhase = null;
 
     Promise.all([root.dataset.geoUs, root.dataset.geoWorld].map((u) => fetch(u).then((r) => r.json())))
@@ -181,7 +181,8 @@
       // u = viewBox units per screen pixel. CSS uses it via var(--u) for strokes and text.
       const scale = () => {
         const k = svg.node().clientWidth / width;
-        if (!k) return;
+        if (!k) return; // hidden (another tab is showing): lay out when shown
+        current.sized = true;
         const u = 1 / k;
         svg.style("--u", u);
         pt.select(".wm-hit").attr("r", 14 * u);
@@ -232,7 +233,7 @@
 
       svg.on("click", () => ctx.clearSelection());
 
-      return { pt, gLinks, xy, pts };
+      return { pt, gLinks, xy, pts, scale };
     }
 
     // Quadratic curve between two points, bowed upward so lines read the same way.
@@ -245,13 +246,14 @@
 
     // Darken the lines tied to whatever is hovered, or else to the selection.
     function emphasize() {
-      if (!drawn) return;
+      if (!drawn || !current.sized) return;
       const s = latest || {};
       const hit = (l, project, institution, link) =>
         (project && l.projects.has(project)) || (institution && (l.from === institution || l.to === institution)) || (link && l.key === link);
+      const tagHit = (l) => s.tag && [...l.projects].some((id) => ctx.projById[id].tags.includes(s.tag));
       const dense = drawn.gLinks
         .selectAll(".wm-link")
-        .classed("is-dense", (l) => hit(l, hover.project, hover.institution, hover.link) || hit(l, s.project, s.institution, null))
+        .classed("is-dense", (l) => hit(l, hover.project, hover.institution, hover.link) || hit(l, s.project, s.institution, null) || tagHit(l))
         .filter(".is-dense");
 
       // Collaborator labels: all of this phase's during playback; otherwise only what's hovered/selected.
@@ -347,6 +349,8 @@
     // ---------------------------------------------------------------- update
 
     function update(state, instant = false) {
+      if (!current.sized) drawn.scale();
+      if (!current.sized) return 0; // hidden: work_map.js calls again when this tab is shown
       const { pt, gLinks, xy } = drawn;
       const t = (sel) => sel.transition().duration(instant ? 0 : dur);
       const order = (id) => (id === "all" ? Infinity : phases.findIndex((p) => p.id === id));
@@ -363,6 +367,11 @@
         focusInst = new Set([state.institution]);
         ctx.projectsIn(state.phase)
           .filter((p) => placesOf(p).includes(state.institution))
+          .forEach((p) => placesOf(p).forEach((id) => focusInst.add(id)));
+      } else if (state.tag) {
+        focusInst = new Set();
+        ctx.projectsIn(state.phase)
+          .filter((p) => p.tags.includes(state.tag))
           .forEach((p) => placesOf(p).forEach((id) => focusInst.add(id)));
       }
       const dim = (on, base) => (focusInst && !on ? base * 0.25 : base);
@@ -512,9 +521,10 @@
     }
 
     return {
+      label: "Map",
       // Returns how long (ms) the animations it just started will take.
       update(state) {
-        latest = { phase: state.phase, project: state.project, institution: state.institution, playing: state.playing };
+        latest = { phase: state.phase, project: state.project, institution: state.institution, tag: state.tag, playing: state.playing };
         return ready ? update(latest) : 0;
       },
       // Called by work_map.js when a project card is hovered or focused (null when it leaves).
