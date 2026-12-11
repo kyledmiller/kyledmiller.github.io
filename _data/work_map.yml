@@ -4,7 +4,8 @@
 # message if an id, tag, field name or year doesn't match.
 #
 # HOW IT FITS TOGETHER
-#   topics               → the only tags allowed on projects, grouped into categories.
+#   topics               → the only tags allowed on projects: categories → groups → tags.
+#                          Tags with dashes use an en dash (–), e.g. structure–property relationships.
 #   institutions         → places (map pins, logos). Everything else points here by id.
 #   positions            → where you were and when. Each position contains its projects.
 #   phases               → the steps the animation plays (undergrad, grad school, Citrine).
@@ -26,38 +27,55 @@
 
 topics:
   - category: Methods
-    tags:
-      - AI/ML modeling
-      - sequential/active learning
-      - multi-fidelity learning
-      - inverse design
-      - uncertainty quantification
-      - database construction
-      - DFT
-      - molecular dynamics
-      - crystallography
-      - bond valence analysis
-      - structure-property
-      - stability
-      - open-source software
+    groups:
+      - name: Machine learning
+        tags:
+          - AI/ML modeling
+          - sequential/active learning
+          - uncertainty quantification
+          - multi-fidelity learning
+          - inverse design
+      - name: Data & software
+        tags:
+          - database construction
+          - open-source software
+      - name: Simulation
+        tags:
+          - DFT
+          - molecular dynamics
+      - name: Structure & stability
+        tags:
+          - crystal chemistry
+          - structure–property relationships
+          - phase stability
   - category: Materials
-    tags:
-      - glass
-      - alloys
-      - ferroelectrics
-      - metal-insulator transition
-      - magnetic materials
-      - superconductors
-      - polymers
-      - thin films
+    groups:
+      - name: Electronic & quantum materials
+        tags:
+          - metal–insulator transitions
+          - ferroelectrics
+          - magnetic materials
+          - superconductors
+      - name: Photovoltaic materials
+        tags:
+          - lead-free perovskites
+          - organic semiconductors
+      - name: Alloys & glasses
+        tags:
+          - alloys
+          - glass
   - category: Applications
-    tags:
-      - nuclear waste
-      - fusion
-      - additive manufacturing
-      - electrocatalysis
-      - quantum computing
-      - photovoltaics
+    groups:
+      - name: Energy
+        tags:
+          - fusion
+          - nuclear waste
+          - electrocatalysis
+          - photovoltaics
+      - name: Manufacturing & computing
+        tags:
+          - additive manufacturing
+          - quantum computing
 
 institutions:
   - id: citrine
@@ -406,7 +424,7 @@ positions:
         start: 2023
         end: 2025
         summary: Generalized anti-structures to higher arity compounds by developing a classification scheme for site-based properties.
-        tags: [crystallography, bond valence analysis]
+        tags: [crystal chemistry]
         publications: [miller2025]
         collaborator_institutions: []
 
@@ -424,7 +442,7 @@ positions:
         start: 2022
         end: 2023
         summary: Sensitivity of GII to bonding model, chemistry, structure and data source.
-        tags: [structure-property, stability]
+        tags: [structure–property relationships, phase stability]
         publications: [miller2023]
         collaborator_institutions: []
 
@@ -433,7 +451,7 @@ positions:
         start: 2019
         end: 2021
         summary: Built database and ML model for classifying metals, insulations, and metal–insulator transition (MIT) materials.
-        tags: [metal-insulator transition, AI/ML modeling, database construction]
+        tags: [metal–insulator transitions, AI/ML modeling, database construction]
         publications: [georgescu2021]
         collaborator_institutions: [mit]
 
@@ -442,7 +460,7 @@ positions:
         start: 2019
         end: 2021
         summary: First-principles study of electronic phase transitions across electron concentration in a superstructure of the well-known metal insulator transition (MIT)-hosting structure rutile. 
-        tags: [metal-insulator transition, DFT]
+        tags: [metal–insulator transitions, DFT]
         publications: [miller2022]
         collaborator_institutions: []
 
@@ -451,7 +469,7 @@ positions:
         start: 2019
         end: 2020
         summary: DFT explanation of experimentally observed distortions and the new ground-state structure.
-        tags: [metal-insulator transition, DFT]
+        tags: [metal–insulator transitions, DFT]
         publications: [schueller2020]
         collaborator_institutions: [ucsb]
 
@@ -460,7 +478,7 @@ positions:
         start: 2020
         end: 2021
         summary: Generated DFT dataset and ML model for stability of trirutile crystal structures.
-        tags: [structure-property]
+        tags: [structure–property relationships]
         publications: [schueller2021]
         collaborator_institutions: [ucsb]
 
@@ -469,7 +487,7 @@ positions:
         start: 2023
         end: 2023
         summary: Symbolic-learning stability model built in 2 days with a 3-person team.
-        tags: [AI/ML modeling, stability]
+        tags: [AI/ML modeling, phase stability]
         publications: []
         collaborator_institutions: []
 
@@ -485,7 +503,7 @@ positions:
         start: 2017
         end: 2017
         summary: Coarse-grained MD model and morphology phase diagram.
-        tags: [molecular dynamics, polymers]
+        tags: [molecular dynamics, organic semiconductors, photovoltaics]
         publications: [miller2018]
         collaborator_institutions: []
 
@@ -501,7 +519,7 @@ positions:
         start: 2016
         end: 2016
         summary: Synthesized and characterized perovskite thin films
-        tags: [photovoltaics, thin films]
+        tags: [lead-free perovskites, photovoltaics]
         collaborators: [holmes]
         collaborator_institutions: []
 

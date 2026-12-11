@@ -41,7 +41,7 @@
     const projects = data.projects;
     const projById = byId(projects);
     const tagCategory = {};
-    data.topics.forEach((t) => t.tags.forEach((tag) => (tagCategory[tag] = t.category)));
+    data.topics.forEach((t) => t.groups.forEach((g) => g.tags.forEach((tag) => (tagCategory[tag] = `${t.category} › ${g.name}`))));
 
     const all = {
       id: "all",

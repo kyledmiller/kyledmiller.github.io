@@ -39,6 +39,8 @@ module WorkMap
       publications = resolve_publications(projects, bib)
       people = resolve_people(collaborators, projects, publications)
       phases = resolve_phases(data['phases'] || [], positions, projects, publications)
+      unused = tag_category.keys - projects.flat_map { |p| p['tags'] }
+      warn("topics: no project uses #{unused.map { |t| "'#{t}'" }.join(', ')}") if unused.any?
 
       report!
 
@@ -121,17 +123,26 @@ module WorkMap
       BibTeX::Bibliography.new
     end
 
+    # topics: categories → groups → tags. Each tag belongs to exactly one group.
     def resolve_topics(raw)
       tag_category = {}
-      topics = raw.map do |group|
-        category = group['category'].to_s
-        error('topics: a group is missing its category') if category.empty?
-        tags = Array(group['tags']).map(&:to_s)
-        tags.each do |tag|
-          error("topics: tag '#{tag}' is listed under both #{tag_category[tag]} and #{category}") if tag_category[tag]
-          tag_category[tag] = category
+      topics = Array(raw).map do |cat|
+        category = cat.is_a?(Hash) ? cat['category'].to_s : ''
+        error('topics: a category is missing its name (category:)') if category.empty?
+        error("topics: #{category}: list tags under groups:, not tags:") if cat.is_a?(Hash) && cat.key?('tags')
+        groups = Array(cat.is_a?(Hash) ? cat['groups'] : nil).map do |grp|
+          name = grp.is_a?(Hash) ? grp['name'].to_s : ''
+          error("topics: #{category}: a group is missing its name") if name.empty?
+          tags = Array(grp.is_a?(Hash) ? grp['tags'] : nil).map(&:to_s)
+          error("topics: #{category} › #{name}: no tags") if tags.empty?
+          tags.each do |tag|
+            error("topics: tag '#{tag}' is listed twice (#{tag_category[tag]} and #{category})") if tag_category[tag]
+            tag_category[tag] = category
+          end
+          { 'name' => name, 'tags' => tags }
         end
-        { 'category' => category, 'tags' => tags }
+        error("topics: #{category}: no groups") if groups.empty?
+        { 'category' => category, 'groups' => groups, 'tags' => groups.flat_map { |g| g['tags'] } }
       end
       error('topics: no topics defined') if topics.empty?
       [topics, tag_category]
