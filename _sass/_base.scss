@@ -211,6 +211,32 @@ blockquote {
   }
 }
 
+// Page header with a small picture at the top right (front matter: header_image).
+.post-header.has-image {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 1rem;
+
+  .post-header-text {
+    min-width: 0;
+  }
+
+  .post-header-image {
+    flex: 0 0 auto;
+    width: 150px;
+    margin-top: 0.25rem;
+
+    figure {
+      margin: 0;
+    }
+
+    @media (max-width: 575px) {
+      width: 110px;
+    }
+  }
+}
+
 .post-description {
   margin-bottom: 2rem;
   font-size: 0.875rem;
@@ -269,6 +295,10 @@ blockquote {
 
   .navbar-brand {
     color: var(--global-text-color);
+
+    @media (max-width: 575px) {
+      margin-right: 0.5rem;
+    }
   }
 
   .navbar-nav .nav-item .nav-link {
@@ -292,7 +322,19 @@ blockquote {
   .navbar-brand.social {
     padding-bottom: 0;
     padding-top: 0;
-    font-size: 1.7rem;
+    font-size: 1.35rem;
+    margin-left: 0.25rem;
+
+    // Phones: smaller and tighter so name, icons and menu button share one line;
+    // on the narrowest screens hide the icons rather than wrap the bar.
+    @media (max-width: 575px) {
+      font-size: 1.1rem;
+      margin-left: 0;
+      margin-right: 0.25rem;
+    }
+    @media (max-width: 359px) {
+      display: none;
+    }
 
     a {
       i::before {

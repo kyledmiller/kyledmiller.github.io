@@ -2,15 +2,16 @@
 //
 // What it draws
 //   • Each tag is a dot, sized by how many projects use it, clustered with the rest of its group
-//     (a rounded box labelled with the group's name). Groups of the same category sit together,
-//     going round clockwise: Methods, Materials, Applications.
+//     (a rounded box labelled with the group's name). Each category is a column, left to right:
+//     Methods → Materials → Applications; on narrow screens the columns stack as sections.
 //   • A line joins two tags when a project uses both; thicker when several projects do.
 //   • Phases: a single phase shows only its own tags and links; "All" shows everything.
 //     During playback each project lights up its tags and draws the links between them,
 //     one project at a time.
 // Hovering a tag highlights its links and neighbours; hovering a card highlights that project's
 // tags. Clicking a tag selects it (filters the cards).
-// The layout is a force simulation run to rest before drawing, so it's the same on every load.
+// The layout is computed directly (no simulation), so it's the same on every load.
+// Topics no project uses are left out.
 (function () {
   "use strict";
 
@@ -31,13 +32,22 @@
     // ------------------------------------------------------------------ data
     const groups = [];
     const nodes = [];
-    data.topics.forEach((cat, ci) =>
+    // Topics no project uses are left out (the build warns about them).
+    const topics = data.topics
+      .map((cat) => ({
+        category: cat.category,
+        groups: cat.groups
+          .map((g) => ({ name: g.name, tags: g.tags.filter((t) => data.projects.some((p) => p.tags.includes(t))) }))
+          .filter((g) => g.tags.length),
+      }))
+      .filter((cat) => cat.groups.length);
+    topics.forEach((cat, ci) =>
       cat.groups.forEach((g) => {
         const group = { name: g.name, category: cat.category, ci, gi: groups.length, nodes: [] };
         groups.push(group);
         g.tags.forEach((tag) => {
           const projects = data.projects.filter((p) => p.tags.includes(tag));
-          const n = { tag, group, projects, r: 4 + 2.2 * Math.sqrt(Math.max(1, projects.length)) };
+          const n = { tag, group, projects, r: 4 + 2.2 * Math.sqrt(projects.length) };
           group.nodes.push(n);
           nodes.push(n);
         });
@@ -84,9 +94,15 @@
     const svg = d3.select(frame).select("svg");
     const tip = fig.querySelector(".wm-tip");
 
+    const gCats = svg.append("g");
     const gHulls = svg.append("g");
     const gLinks = svg.append("g");
     const gNodes = svg.append("g");
+
+    const cats = topics.map((c, ci) => ({ name: c.category, groups: groups.filter((g) => g.ci === ci) }));
+    const cat = gCats.selectAll("g").data(cats).join("g").attr("class", "wm-wc");
+    cat.append("rect").attr("rx", 12);
+    cat.append("text").text((c) => c.name.toUpperCase());
 
     const hull = gHulls.selectAll("g").data(groups).join("g").attr("class", "wm-wg");
     hull.append("rect").attr("rx", 10);
@@ -126,149 +142,158 @@
     let laidOutAt = 0;
     const hover = { project: null, tag: null, link: null };
     let prevPhase = null;
+    let stacked = false; // narrow screens: categories stacked instead of side by side
 
-    // Keeps boxes from overlapping (position-based, so it settles fast). Each item has x, y and a box
-    // around it: left/right = x ∓ hw, top = y - up, bottom = y + down.
-    function boxCollide(pad) {
-      let ns = [];
-      function force(alpha) {
-        const k = 0.5 + alpha;
-        for (let i = 0; i < ns.length; i++) {
-          for (let j = i + 1; j < ns.length; j++) {
-            const a = ns[i];
-            const b = ns[j];
-            const ox = Math.min(a.x + a.hw, b.x + b.hw) - Math.max(a.x - a.hw, b.x - b.hw) + pad;
-            const oy = Math.min(a.y + a.down, b.y + b.down) - Math.max(a.y - a.up, b.y - b.up) + pad;
-            if (ox <= 0 || oy <= 0) continue;
-            if (ox < oy) {
-              const s = ((a.x < b.x ? -1 : 1) * ox * k) / 2;
-              a.x += s;
-              b.x -= s;
-            } else {
-              const s = ((a.y < b.y ? -1 : 1) * oy * k) / 2;
-              a.y += s;
-              b.y -= s;
-            }
-          }
-        }
-      }
-      force.initialize = (n) => (ns = n);
-      return force;
-    }
-
-    // Two steps: (1) lay out each group's tags as a compact cluster; (2) place the groups as solid
-    // boxes that can't overlap, pulled towards the groups they share projects with.
+    // Categories are columns, read left to right: Methods → Materials → Applications (stacked as
+    // sections on narrow screens), each as wide as its share of the topics. Inside a column, groups
+    // stack top to bottom; inside a group, tags sit in centred rows, ordered so tags linked to the
+    // columns on the right sit to the right (and vice versa), which keeps lines from crossing.
     function layout() {
       const W = frame.clientWidth;
       if (!W) return false; // hidden tab: wait until shown
       if (ready && Math.abs(W - laidOutAt) < 8) return true; // small resize: keep the layout
       laidOutAt = W;
+      const CG = 14; // gap between columns
+      const MIN_COL = 165;
+      const free = W - CG * (cats.length - 1);
+      stacked = free / cats.length < MIN_COL;
       const narrow = W < 520;
       svg.classed("is-narrow", narrow);
-      hull.select("text").each(function (g) {
-        g.nameW = this.getComputedTextLength() + 16;
-      });
-      label.each(function (n) {
-        n.hw = Math.max(n.r, this.getComputedTextLength() / 2) + 3;
-        n.up = n.r + 2;
-        n.down = n.r + LABEL_GAP + 4;
-      });
-
-      // (1) Each group on its own, around (0, 0). Deterministic start, so every load looks the same.
+      const CP = 8; // panel padding around its groups
+      const PAD = 8; // group box padding around its tags
       const HEAD = 22; // room for the group's name
-      const PAD = 8;
-      groups.forEach((g) => {
-        g.nodes.forEach((n, j) => {
-          n.x = 10 * Math.cos(j * 2.4);
-          n.y = 10 * Math.sin(j * 2.4);
-          n.vx = n.vy = 0;
-        });
-        const inner = links.filter((l) => l.source.group === g && l.target.group === g);
-        d3.forceSimulation(g.nodes)
-          .force("x", d3.forceX(0).strength(0.12))
-          .force("y", d3.forceY(0).strength(0.2))
-          .force("link", d3.forceLink(inner).strength(0.05).distance(30))
-          .force("box", boxCollide(4))
-          .stop()
-          .tick(200);
-        g.nodes.forEach((n) => {
-          n.lx = n.x; // position inside the group
-          n.ly = n.y;
-        });
-        let x0 = d3.min(g.nodes, (n) => n.x - n.hw) - PAD;
-        let x1 = d3.max(g.nodes, (n) => n.x + n.hw) + PAD;
-        const widen = Math.max(0, g.nameW - (x1 - x0)) / 2; // room for the group's name
-        x0 -= widen;
-        x1 += widen;
-        const y0 = d3.min(g.nodes, (n) => n.y - n.up) - HEAD;
-        const y1 = d3.max(g.nodes, (n) => n.y + n.down) + PAD / 2;
-        g.hw = (x1 - x0) / 2;
-        g.up = g.down = (y1 - y0) / 2;
-        g.ox = (x0 + x1) / 2; // the box's centre relative to the cluster's (0, 0)
-        g.oy = (y0 + y1) / 2;
+      const HEAD_C = 30; // room for the category's name
+      const GG = 10; // gap between groups in a column
+      const GAP_X = 8; // between tags in a row
+      const GAP_Y = 6; // between rows
+
+      // Column widths: a share of the width by number of tags, but none narrower than MIN_COL.
+      if (stacked) cats.forEach((c) => (c.w = W));
+      else {
+        const counts = cats.map((c) => d3.sum(c.groups, (g) => g.nodes.length));
+        let fixed = new Set();
+        for (let k = 0; k < cats.length; k++) {
+          const left = free - fixed.size * MIN_COL;
+          const total = d3.sum(counts.filter((_, i) => !fixed.has(i)));
+          cats.forEach((c, i) => (c.w = fixed.has(i) ? MIN_COL : (left * counts[i]) / total));
+          const short = cats.findIndex((c, i) => !fixed.has(i) && c.w < MIN_COL);
+          if (short < 0) break;
+          fixed.add(short);
+        }
+      }
+
+      // Labels: long ones wrap onto two lines (split at the space nearest the middle) when that lets
+      // two tags share a row.
+      label.each(function (n) {
+        const inner = cats[n.group.ci].w - 2 * CP - 2 * PAD;
+        const text = d3.select(this);
+        text.selectAll("tspan").remove();
+        text.text(n.tag);
+        let lines = 1;
+        if (this.getComputedTextLength() > inner / 2 - 10 && n.tag.includes(" ")) {
+          const words = n.tag.split(" ");
+          let best = 1;
+          let bestDiff = Infinity;
+          for (let i = 1; i < words.length; i++) {
+            const diff = Math.abs(words.slice(0, i).join(" ").length - words.slice(i).join(" ").length);
+            if (diff < bestDiff) [best, bestDiff] = [i, diff];
+          }
+          text.text(null);
+          text.append("tspan").attr("x", 0).text(words.slice(0, best).join(" "));
+          text.append("tspan").attr("x", 0).attr("dy", "1.1em").text(words.slice(best).join(" "));
+          lines = 2;
+        }
+        const w = lines === 1 ? this.getComputedTextLength() : d3.max(text.selectAll("tspan").nodes(), (t) => t.getComputedTextLength());
+        n.hw = Math.max(n.r, w / 2) + 2;
+        n.up = n.r;
+        n.down = n.r + LABEL_GAP + 2 + (lines - 1) * 13;
       });
 
-      // (2) Groups as boxes. Start on an ellipse in category order (Methods, Materials, Applications,
-      // clockwise from the top); links between groups pull related ones together.
-      const H = narrow ? W * 2 : Math.max(420, W * 0.7);
-      const slots = groups.length + data.topics.length * 0.6;
-      groups.forEach((g) => {
-        const a = -Math.PI / 2 + (2 * Math.PI * (g.gi + g.ci * 0.6 + 0.3)) / slots;
-        g.x = W / 2 + (W / 2 - g.hw) * 0.8 * Math.cos(a);
-        g.y = H / 2 + (H / 2) * 0.75 * Math.sin(a);
-        g.vx = g.vy = 0;
-      });
-      const between = new Map();
-      links.forEach((l) => {
-        const a = l.source.group;
-        const b = l.target.group;
-        if (a === b) return;
-        const key = a.gi < b.gi ? `${a.gi}|${b.gi}` : `${b.gi}|${a.gi}`;
-        if (!between.has(key)) between.set(key, { source: a, target: b, w: 0 });
-        between.get(key).w += l.projects.length;
-      });
-      const keepInside = () => groups.forEach((g) => (g.x = Math.max(g.hw + 1, Math.min(W - g.hw - 1, g.x))));
-      d3.forceSimulation(groups)
-        .force("link", d3.forceLink([...between.values()]).strength((l) => Math.min(0.25, 0.04 * l.w)).distance((l) => l.source.hw + l.target.hw))
-        .force("x", d3.forceX(W / 2).strength(0.03))
-        .force("y", d3.forceY(H / 2).strength(0.05))
-        .force("box", boxCollide(narrow ? 10 : 16))
-        .force("inside", keepInside)
-        .stop()
-        .tick(400);
-      keepInside();
-
-      // Place the tags: group box centre + their offset inside the group.
-      groups.forEach((g) => {
-        const cx = g.x - g.ox;
-        const cy = g.y - g.oy;
-        g.nodes.forEach((n) => {
-          n.x = cx + n.lx;
-          n.y = cy + n.ly;
+      // Place the columns, then each group's tags in rows, then stack the groups.
+      let y = 0;
+      let x = 0;
+      cats.forEach((c) => {
+        c.x0 = stacked ? 0 : x;
+        c.x1 = c.x0 + c.w;
+        x = c.x1 + CG;
+        c.y0 = stacked ? y : 0;
+        let cy = c.y0 + HEAD_C;
+        const mid = (c.x0 + c.x1) / 2;
+        const inner = c.w - 2 * CP - 2 * PAD;
+        c.groups.forEach((g) => {
+          const lean = (n) => {
+            const away = links
+              .filter((l) => l.source === n || l.target === n)
+              .map((l) => (l.source === n ? l.target : l.source).group.ci - g.ci)
+              .filter((d) => d !== 0);
+            return stacked || !away.length ? 0 : d3.mean(away);
+          };
+          const order = g.nodes.map((n, i) => ({ n, i, lean: lean(n) })).sort((a, b) => a.lean - b.lean || a.i - b.i);
+          const rows = [[]];
+          let used = 0;
+          order.forEach(({ n }) => {
+            const w = 2 * n.hw;
+            if (rows[rows.length - 1].length && used + GAP_X + w > inner) {
+              rows.push([]);
+              used = 0;
+            }
+            used += (rows[rows.length - 1].length ? GAP_X : 0) + w;
+            rows[rows.length - 1].push(n);
+          });
+          let ry = cy + HEAD;
+          rows.forEach((row) => {
+            const up = d3.max(row, (n) => n.up);
+            const down = d3.max(row, (n) => n.down);
+            const rowW = d3.sum(row, (n) => 2 * n.hw) + GAP_X * (row.length - 1);
+            let rx = mid - rowW / 2;
+            row.forEach((n) => {
+              n.x = rx + n.hw;
+              n.y = ry + up;
+              rx += 2 * n.hw + GAP_X;
+            });
+            ry += up + down + GAP_Y;
+          });
+          Object.assign(g, { x0: c.x0 + CP, x1: c.x1 - CP, y0: cy, y1: ry - GAP_Y + PAD / 2 });
+          cy = g.y1 + GG;
         });
-        Object.assign(g, { x0: g.x - g.hw, x1: g.x + g.hw, y0: g.y - g.up, y1: g.y + g.down });
+        c.y1 = cy - GG + CP;
+        y = c.y1 + 16;
       });
+      if (!stacked) {
+        const tallest = d3.max(cats, (c) => c.y1);
+        cats.forEach((c) => (c.y1 = tallest)); // equal-height columns
+      }
+
+      cat.select("rect").attr("x", (c) => c.x0).attr("y", (c) => c.y0).attr("width", (c) => c.x1 - c.x0).attr("height", (c) => c.y1 - c.y0);
+      cat.select("text").attr("x", (c) => c.x0 + CP + 2).attr("y", (c) => c.y0 + 19);
       hull.select("rect").attr("x", (g) => g.x0).attr("y", (g) => g.y0).attr("width", (g) => g.x1 - g.x0).attr("height", (g) => g.y1 - g.y0);
       hull.select("text").attr("x", (g) => g.x0 + 8).attr("y", (g) => g.y0 + 14);
 
       node.attr("transform", (n) => `translate(${n.x},${n.y})`);
       link.selectAll("path").attr("d", (l) => curve(l.source, l.target));
 
-      const top = d3.min(groups, (g) => g.y0) - 2;
-      const bottom = d3.max(groups, (g) => g.y1) + 2;
-      svg.attr("viewBox", `0 ${top} ${W} ${bottom - top}`).attr("width", W).attr("height", bottom - top);
+      const bottom = d3.max(cats, (c) => c.y1) + 2;
+      svg.attr("viewBox", `0 -2 ${W} ${bottom + 2}`).attr("width", W).attr("height", bottom + 2);
       return true;
     }
 
-    // A gentle curve, so links between neighbours don't run straight through other dots.
+    // Lines between two groups in the same column bow out towards the column's outer edge
+    // (left, or right in the last column), clear of the labels.
     function curve(a, b) {
       const mx = (a.x + b.x) / 2;
       const my = (a.y + b.y) / 2;
+      const ci = a.group.ci;
+      if (!stacked && a.group !== b.group && b.group.ci === ci) {
+        const c = cats[ci];
+        const cx = ci === cats.length - 1 && ci > 0 ? c.x1 + 4 : c.x0 - 4;
+        return `M${a.x},${a.y} Q${cx},${my} ${b.x},${b.y}`;
+      }
       return `M${a.x},${a.y} Q${mx - (b.y - a.y) * 0.12},${my + (b.x - a.x) * 0.12} ${b.x},${b.y}`;
     }
 
     new ResizeObserver(() => {
       const wasReady = ready;
+      if (ready && Math.abs(frame.clientWidth - laidOutAt) < 8) return; // same layout: leave any animation running
       if (!layout()) return;
       ready = true;
       if (latest) update(latest, true);
@@ -465,6 +490,7 @@
       });
 
       hull.classed("is-empty", (g) => g.nodes.every((n) => best(n.projects) !== "current"));
+      cat.classed("is-empty", (c) => c.groups.every((g) => g.nodes.every((n) => best(n.projects) !== "current")));
       emphasize();
 
       const on = nodes.filter((n) => best(n.projects) === "current").map((n) => n.tag);
@@ -479,6 +505,7 @@
       // Returns how long (ms) the animations it just started will take.
       update(state) {
         latest = { phase: state.phase, project: state.project, institution: state.institution, tag: state.tag, playing: state.playing };
+        if (!ready && layout()) ready = true; // just shown: lay out now, so this update can animate
         return ready ? update(latest) : 0;
       },
       // Called by work_map.js when a project card is hovered or focused (null when it leaves).

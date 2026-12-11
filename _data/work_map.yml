@@ -34,12 +34,13 @@ topics:
           - AI/ML modeling
           - sequential/active learning
           - uncertainty quantification
-          - multi-fidelity learning
-          - inverse design
+          # - multi-fidelity learning
+          # - inverse design
       - name: Data & software
         tags:
           - database construction
           - open-source software
+          - materials informatics
       - name: Simulation
         tags:
           - DFT
@@ -308,7 +309,7 @@ positions:
     title: Research Scientist
     institution: citrine
     group: External Research Department
-    group_url: https://citrine.io/resources/research/
+    group_url: https://citrine.io/company/research/
     start: 2024
     end: present
     kind: work # work | education | internship | fellowship
@@ -344,7 +345,7 @@ positions:
         start: 2026
         end: present
         summary: Data infrastructure and multi-fidelity ML that link high-throughput catalyst screening to MEA and electrolyzer performance, for model-guided inverse design of electrocatalysts.
-        tags: [database construction, AI/ML modeling, multi-fidelity learning, inverse design, electrocatalysis, uncertainty quantification]
+        tags: [database construction, AI/ML modeling, electrocatalysis, uncertainty quantification]
         publications: []
         collaborators: [conor-rooney, hailiang-wang]
         collaborator_institutions: [oxylus, yale, pidc]

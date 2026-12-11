@@ -37,8 +37,16 @@
     // Rows: category header, group header, tag rows. Bars: one per (tag, project), packed into lanes.
     const rows = [];
     const bars = [];
-    data.topics.forEach((cat) => {
-      rows.push({ kind: "cat", text: cat.category.toUpperCase() });
+    const sections = []; // one per category: a faint rule above it, every other one tinted
+    // Topics no project uses are left out (the build warns about them).
+    const used = (t) => data.projects.some((p) => p.tags.includes(t));
+    const topics = data.topics
+      .map((cat) => ({ ...cat, groups: cat.groups.map((g) => ({ ...g, tags: g.tags.filter(used) })).filter((g) => g.tags.length) }))
+      .filter((cat) => cat.groups.length);
+    topics.forEach((cat, ci) => {
+      const head = { kind: "cat", text: cat.category.toUpperCase() };
+      sections.push({ ci, head, rows: [] });
+      rows.push(head);
       cat.groups.forEach((g) => {
         rows.push({ kind: "group", text: g.name });
         g.tags.forEach((tag) => {
@@ -57,6 +65,7 @@
           });
           row.lanes = Math.max(1, laneEnd.length);
           rows.push(row);
+          sections[ci].rows.push(row);
         });
       });
     });
@@ -83,12 +92,15 @@
     const svg = d3.select(frame).select("svg");
     const tip = fig.querySelector(".wm-tip");
 
+    const gSections = svg.append("g");
     const gBands = svg.append("g");
     const gHead = svg.append("g");
     const gRows = svg.append("g");
     const gBars = svg.append("g");
     const gHit = svg.append("g");
 
+    const stripe = gSections.selectAll("rect").data(sections.filter((c) => c.ci % 2 === 1)).join("rect").attr("class", "wm-tl-stripe");
+    const rule = gSections.selectAll("line").data(sections.slice(1)).join("line").attr("class", "wm-tl-rule");
     const band = gBands.selectAll("rect").data(bands).join("rect").attr("class", "wm-tl-band");
     const divider = gBands.selectAll("line").data(bands.slice(1)).join("line").attr("class", "wm-tl-divider");
     const phaseLabel = gHead.selectAll("text.wm-tl-phase").data(bands).join("text").attr("class", "wm-tl-phase").attr("text-anchor", "middle").text((b) => b.ph.title);
@@ -127,10 +139,12 @@
     let x0 = 0; // where the time axis starts
     const hover = { project: null, tag: null };
     let prevPhase = null;
+    let laidOutAt = 0; // width of the last layout
 
     function layout() {
       const W = frame.clientWidth;
       if (!W) return false; // hidden tab: wait until shown
+      laidOutAt = W;
       const narrow = W < NARROW;
       const labelW = narrow ? 0 : Math.min(W * 0.42, d3.max(tagText.nodes(), (n) => n.getComputedTextLength()) + 22);
       x0 = labelW;
@@ -140,9 +154,9 @@
       let y = HEAD;
       rows.forEach((r, i) => {
         if (r.kind === "cat") {
-          y += i ? 10 : 2;
+          y += i ? 18 : 2; // room for the rule between categories
           r.top = y;
-          r.h = 18;
+          r.h = 24;
         } else if (r.kind === "group") {
           r.top = y;
           r.h = 18;
@@ -160,7 +174,15 @@
 
       rowText
         .attr("x", (r) => (r.kind === "tag" ? 10 : 0))
-        .attr("y", (r) => (r.kind === "cat" ? r.top + 13 : r.kind === "group" ? r.top + 13 : narrow ? r.top + 11 : r.top + (r.h + 8) / 2));
+        .attr("y", (r) => (r.kind === "cat" ? r.top + 16 : r.kind === "group" ? r.top + 13 : narrow ? r.top + 11 : r.top + (r.h + 8) / 2));
+      // Category sections: from the header to the last tag row, with a margin on either side.
+      sections.forEach((c) => {
+        const last = c.rows[c.rows.length - 1];
+        c.y0 = c.head.top - 8;
+        c.y1 = last.top + last.h + 8;
+      });
+      stripe.attr("x", 0).attr("width", W).attr("y", (c) => c.y0).attr("height", (c) => c.y1 - c.y0);
+      rule.attr("x1", 0).attr("x2", W).attr("y1", (c) => c.y0).attr("y2", (c) => c.y0);
       rowG.select(".wm-tl-rowbg").attr("x", 0).attr("y", (r) => r.top).attr("width", W).attr("height", (r) => r.h);
 
       band.attr("x", (b) => x(b.s)).attr("width", (b) => x(b.e) - x(b.s)).attr("y", 0).attr("height", H);
@@ -195,6 +217,7 @@
     }
 
     new ResizeObserver(() => {
+      if (ready && frame.clientWidth === laidOutAt) return; // already laid out at this width
       if (!layout()) return;
       const first = !ready;
       ready = true;
@@ -377,6 +400,7 @@
       // Returns how long (ms) the animations it just started will take.
       update(state) {
         latest = { phase: state.phase, project: state.project, institution: state.institution, tag: state.tag, playing: state.playing };
+        if (!ready && layout()) ready = true; // just shown: lay out now, so this update can animate
         return ready ? update(latest) : 0;
       },
       // Called by work_map.js when a project card is hovered or focused (null when it leaves).

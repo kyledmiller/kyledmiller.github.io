@@ -2,10 +2,23 @@
 layout: default
 ---
 <!-- page.html -->
-<div class="post">
-  <header class="post-header">
-    <h1 class="post-title">{{ page.title }}</h1>
-    <p class="post-description">{{ page.description }}</p>
+<div class="post{% if page.header_image and page.header_image_side %} has-side-image{% endif %}">
+  <header class="post-header{% if page.header_image %} has-image{% endif %}">
+    <div class="post-header-text">
+      <h1 class="post-title">{{ page.title }}</h1>
+      <p class="post-description">{{ page.description }}</p>
+    </div>
+    {% if page.header_image %}
+      <!-- Optional small picture at the top right: header_image (in assets/img/), header_image_alt.
+           header_image_side: true lets a page's own CSS run it down the right side (see work_map.css). -->
+      <div class="post-header-image">
+        {% assign header_image_path = page.header_image | prepend: 'assets/img/' %}
+        {%
+          include figure.liquid path = header_image_path class = 'img-fluid rounded z-depth-1' sizes = '150px' alt = page.header_image_alt
+          cache_bust = true
+        %}
+      </div>
+    {% endif %}
   </header>
 
   <article>

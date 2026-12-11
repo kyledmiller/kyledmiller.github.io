@@ -34,7 +34,7 @@
       <figcaption class="wm-legend">
         <span><svg width="14" height="14" aria-hidden="true"><circle class="wm-pt-mine" cx="7" cy="7" r="5"/></svg>My positions</span>
         <span><svg width="14" height="14" aria-hidden="true"><circle class="wm-pt-collab" cx="7" cy="7" r="4.5"/></svg>Collaborators' institutions</span>
-        <span><svg width="22" height="10" aria-hidden="true"><line class="wm-link" x1="1" y1="5" x2="21" y2="5"/></svg>Collaboration (this phase)</span>
+        <span><svg width="22" height="10" aria-hidden="true"><line class="wm-link" x1="1" y1="5" x2="21" y2="5"/></svg>Collaboration</span>
       </figcaption>
       <div class="wm-map-frame">
         <svg role="img" aria-labelledby="wm-map-desc"><desc id="wm-map-desc"></desc></svg>
@@ -52,7 +52,7 @@
     const current = { u: 1, sized: false }; // u = SVG units per screen pixel, kept up to date on resize
     let prevPhase = null;
 
-    Promise.all([root.dataset.geoUs, root.dataset.geoWorld].map((u) => fetch(u).then((r) => r.json())))
+    const loaded = Promise.all([root.dataset.geoUs, root.dataset.geoWorld].map((u) => fetch(u).then((r) => r.json())))
       .then(([us, world]) => {
         drawn = draw(us, world);
         ready = true;
@@ -527,6 +527,7 @@
 
     return {
       label: "Map",
+      ready: loaded, // settles once the map is drawn (or failed to load)
       // Returns how long (ms) the animations it just started will take.
       update(state) {
         latest = { phase: state.phase, project: state.project, institution: state.institution, tag: state.tag, playing: state.playing };

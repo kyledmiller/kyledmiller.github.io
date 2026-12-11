@@ -3,6 +3,10 @@
 
 .wm-ready .work-list { display: none; }
 
+/* Card headings (Positions, Publications, …): teal, darker in light mode so small bold text reads
+   (#137a69 is 5.2:1 on white; the theme's #26baa1 is 6.3:1 on the dark card). */
+:root { --wm-heading-color: #137a69; }
+html[data-theme="dark"] { --wm-heading-color: #26baa1; }
 .wm { margin: 1rem 0 2rem; }
 
 /* ---- phase bar ---------------------------------------------------------- */
@@ -59,8 +63,7 @@
 }
 
 /* ---- caption ------------------------------------------------------------ */
-.wm-caption { margin: 0.9rem 0 0.75rem; min-height: 3rem; }
-.wm-caption h3 { margin: 0; font-size: 1.25rem; }
+.wm-caption { margin: 0.75rem 0 0.5rem; }
 .wm-caption p { margin: 0.15rem 0 0; color: var(--global-text-color-light); font-size: 0.9rem; }
 
 /* ---- body: map + cards | detail ----------------------------------------- */
@@ -135,7 +138,8 @@ html.transition .wm-map-frame svg * { transition: none !important; }
   /* phones: map, then the detail card, then the project cards */
   .wm-main { display: contents; }
   .wm-views { order: 0; }
-  .wm-side { position: static; order: 1; max-height: none; overflow: visible; }
+  /* .wm-body in front so this beats the sticky .wm-side rule further down */
+  .wm-body .wm-side { position: static; order: 1; max-height: none; overflow: visible; }
   .wm-cards { order: 2; }
   .wm-seg { padding: 0.3rem 0.45rem; }
   .wm-seg-title { white-space: normal; font-size: 0.82rem; }
@@ -190,13 +194,13 @@ button.wm-tag:hover, button.wm-tag:focus-visible { border-color: var(--global-th
   font-size: 0.82rem;
   line-height: 1.35;
 }
-.wm-pubs h5 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--global-text-color-light); margin: 0 0 0.4rem; }
+.wm-pubs h5 { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--wm-heading-color); margin: 0 0 0.4rem; }
 .wm-count { font-weight: 400; letter-spacing: 0; }
 .wm-pubs ol { list-style: none; padding: 0; margin: 0; }
 .wm-pubs li { margin: 0 0 0.45rem; }
 .wm-pubs li:last-child { margin-bottom: 0; }
-.wm-pubs li > a { color: var(--global-text-color); }
-.wm-pubs li > a:hover { color: var(--global-theme-color); }
+.wm-pubs .wm-pub-title a { color: var(--global-text-color); }
+.wm-pubs .wm-pub-title a:hover { color: var(--global-theme-color); }
 .wm-pubs .wm-muted { display: block; font-size: 0.75rem; }
 
 /* ---- detail panel ------------------------------------------------------- */
@@ -208,7 +212,12 @@ button.wm-tag:hover, button.wm-tag:focus-visible { border-color: var(--global-th
   font-size: 0.9rem;
 }
 .wm-detail h4 { font-size: 1.05rem; font-weight: 600; margin: 0 0 0.25rem; }
-.wm-detail h5 { font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--global-text-color-light); margin: 0.9rem 0 0.35rem; }
+.wm-detail h5 { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--wm-heading-color); margin: 0.9rem 0 0.35rem; }
+.wm-pubs .wm-count { color: var(--global-text-color-light); font-weight: 400; }
+.wm-pub-title { font-weight: 600; }
+/* Links in a position (institution, group): plain text with a faint underline until hovered */
+.wm-pos a { color: inherit; text-decoration: underline; text-decoration-color: var(--global-divider-color); text-underline-offset: 2px; }
+.wm-pos a:hover { color: var(--global-theme-color); text-decoration-color: currentColor; }
 .wm-detail p { margin: 0.25rem 0; }
 .wm-detail ul { padding-left: 0; list-style: none; margin: 0; }
 .wm-detail li { margin: 0.35rem 0; }
@@ -250,8 +259,10 @@ button.wm-tag:hover, button.wm-tag:focus-visible { border-color: var(--global-th
 .wm-tl-divider { stroke: var(--global-divider-color); stroke-width: 1px; }
 .wm-tl-year, .wm-tl-phase { fill: var(--global-text-color-light); font-size: 11px; }
 .wm-tl-phase.is-current { fill: var(--global-theme-color); font-weight: 600; }
-.wm-tl-cat { fill: var(--global-text-color-light); font-size: 10.5px; font-weight: 600; letter-spacing: 0.06em; }
-.wm-tl-group { fill: var(--global-text-color); font-size: 12px; font-weight: 600; }
+.wm-tl-cat { fill: var(--global-text-color); font-size: 13px; font-weight: 700; letter-spacing: 0.08em; }
+.wm-tl-group { fill: var(--global-text-color-light); font-size: 12px; font-weight: 500; }
+.wm-tl-stripe { fill: var(--global-text-color); fill-opacity: 0.03; }
+.wm-tl-rule { stroke: var(--global-text-color); stroke-opacity: 0.15; stroke-width: 1px; }
 .wm-tl-tag { fill: var(--global-text-color); font-size: 12px; pointer-events: none; }
 .wm-tl-tag.is-hot { font-weight: 600; }
 .wm-tl-rowbg { fill: var(--global-theme-color); opacity: 0; pointer-events: none; }
@@ -270,6 +281,9 @@ html.transition .wm-tl svg * { transition: none !important; }
 .wm-web { margin: 0 0 0.9rem; }
 .wm-web-frame { position: relative; }
 .wm-web-frame > svg { display: block; width: 100%; height: auto; overflow: visible; }
+.wm-wc rect { fill: var(--global-text-color); fill-opacity: 0.035; }
+.wm-wc text { fill: var(--global-text-color); font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; }
+.wm-wc.is-empty text { opacity: 0.4; }
 .wm-wg rect { fill: var(--global-card-bg-color); stroke: var(--global-divider-color); stroke-width: 1px; }
 .wm-wg text { fill: var(--global-text-color-light); font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
 .wm-wg.is-empty text { opacity: 0.45; }
@@ -298,3 +312,45 @@ html.transition .wm-tl svg * { transition: none !important; }
 .wm-wn.is-selected .wm-wn-dot, .wm-wn:focus-visible .wm-wn-dot { stroke: var(--global-text-color); stroke-width: 2.5px; }
 html.transition .wm-web svg,
 html.transition .wm-web svg * { transition: none !important; }
+
+/* ---------------------------------------------------------------------------
+   About page (header_image_side): on wide screens the page header's picture fills the right
+   column, from the top of the page down to the Positions card. The header, the article and
+   the work map are "unwrapped" (display: contents) so the title, description, phase bar and
+   caption share one grid with the picture; the body below spans both columns and lines its
+   side column up with the picture's. Narrower screens (where the phase names would get cut
+   off beside it) keep the small picture by the title. */
+@media (min-width: 1200px) {
+  .post.has-side-image {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 22rem); /* same as .wm-body */
+    column-gap: 1rem;
+  }
+  .post.has-side-image > *,
+  .post.has-side-image > article > *,
+  .post.has-side-image #work-map > * { grid-column: 1 / -1; }
+  .post.has-side-image > header,
+  .post.has-side-image .post-header-text,
+  .post.has-side-image > article,
+  .post.has-side-image #work-map { display: contents; }
+
+  .post.has-side-image .post-title { grid-column: 1; grid-row: 1; }
+  .post.has-side-image .post-description { grid-column: 1; grid-row: 2; margin-bottom: 1.25rem; }
+  .post.has-side-image #work-map > .wm-bar { grid-column: 1; grid-row: 3; }
+  .post.has-side-image #work-map > .wm-caption { grid-column: 1; grid-row: 4; }
+  .post.has-side-image #work-map > .wm-body { grid-row: 5; }
+
+  /* The picture takes the rows' height instead of adding its own: everything inside is
+     absolutely placed and the image is cropped to fill. */
+  .post.has-side-image .post-header-image {
+    grid-column: 2;
+    grid-row: 1 / 5;
+    position: relative;
+    width: auto;
+    margin: 0.4rem 0 0.75rem;
+    min-height: 8rem;
+  }
+  .post.has-side-image .post-header-image figure,
+  .post.has-side-image .post-header-image picture { position: absolute; inset: 0; margin: 0; }
+  .post.has-side-image .post-header-image img { width: 100%; height: 100%; object-fit: cover; object-position: 45% 45%; }
+}

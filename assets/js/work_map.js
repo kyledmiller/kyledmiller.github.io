@@ -1,10 +1,13 @@
-// /work/ page: plays through the phases in _data/work_map.yml (undergrad → grad school → Citrine).
+// About page (/): plays through the phases in _data/work_map.yml (undergrad → grad school → Citrine).
 // Data comes from /assets/json/work_map.json, built by _plugins/work_map.rb.
 // Without JS, the plain list on the page is shown instead.
 //
-// Views (the map, the topic timeline) live in their own files and register themselves on
-// window.WorkMapViews as  (element, ctx) => ({ label, update(state) -> busy ms, hover(projectId) }).
+// Views (the map, the topic timeline, the topic web) live in their own files and register
+// themselves on window.WorkMapViews as
+//   (element, ctx) => ({ label, update(state) -> busy ms, hover(projectId), ready? })
+// where the optional `ready` is a promise that settles once the view can draw.
 // With more than one view, a tab bar switches between them; hidden views stay in sync.
+// Picking a tab replays the phases there; a plain visit opens with a tour of every tab.
 (function () {
   "use strict";
 
@@ -55,6 +58,7 @@
     const state = { phase: "all", project: null, institution: null, tag: null, playing: false, elapsed: 0, dwell: HOLD_MS };
     let timer = null;
     let lastTick = 0;
+    let tour = null; // tabs still to play in the opening tour (see the end of this file)
 
     // ------------------------------------------------------------ skeleton
     root.classList.add("wm");
@@ -152,17 +156,28 @@
       const tabButtons = [...tabs.children];
       tabs.addEventListener("click", (e) => {
         const b = e.target.closest("[role=tab]");
-        if (b) showView(views[tabButtons.indexOf(b)]);
+        if (b) switchTo(views[tabButtons.indexOf(b)]);
       });
       tabs.addEventListener("keydown", (e) => {
         if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
         const i = views.indexOf(active);
         const j = (i + (e.key === "ArrowRight" ? 1 : views.length - 1)) % views.length;
-        showView(views[j]);
+        switchTo(views[j]);
         tabButtons[j].focus();
         e.preventDefault();
       });
     }
+    // A tab the visitor picks plays from the beginning, so the new view builds up from nothing
+    // (not with reduced motion, where there's no build-up to see).
+    function switchTo(view) {
+      if (view === active) return;
+      showView(view);
+      if (!started || reduceMotion) return;
+      pause();
+      if (state.phase !== "all") setPhase("all"); // views clear when playback starts from "All"
+      play();
+    }
+
     function showView(view) {
       active = view;
       views.forEach((v, i) => {
@@ -198,8 +213,9 @@
       const ph = phaseOf(state.phase);
       const c = counts(state.phase);
       const heading = state.phase === "all" ? "Everything so far" : ph.title;
+      // No visible heading (the phase buttons already name the phase); screen readers still hear it.
       caption.innerHTML = `
-        <h3>${esc(heading)} <span class="wm-muted">${esc(years(ph))}</span></h3>
+        <span class="sr-only">${esc(heading)}, ${esc(years(ph))}.</span>
         <p>${plural(c.projects, "project")} · ${plural(c.publications, "paper")} · ${plural(c.people, "collaborator")}</p>
         ${ph.summary ? `<p>${esc(ph.summary)}</p>` : ""}`;
     }
@@ -268,7 +284,7 @@
           .map(
             (b) => `
           <li>
-            ${b.url ? `<a href="${esc(b.url)}">${b.title}</a>` : b.title}
+            <span class="wm-pub-title">${b.url ? `<a href="${esc(b.url)}">${b.title}</a>` : b.title}</span>
             <span class="wm-muted">${esc(firstAuthor(b))} · ${esc(b.venue)} ${esc(b.year)}</span>
           </li>`
           )
@@ -365,7 +381,7 @@
                   (b) => `
               <li class="wm-pub">
                 ${b.preview ? `<img src="${esc(b.preview)}" alt="" loading="lazy">` : ""}
-                <div>${b.url ? `<a href="${esc(b.url)}">${b.title}</a>` : b.title}<br>
+                <div><span class="wm-pub-title">${b.url ? `<a href="${esc(b.url)}">${b.title}</a>` : b.title}</span><br>
                   <span class="wm-muted">${esc(b.venue)}, ${esc(b.year)}</span></div>
               </li>`
                 )
@@ -491,6 +507,7 @@
     }
 
     function pause() {
+      tour = null; // anything that pauses also ends the opening tour
       if (!state.playing) return;
       state.playing = false;
       clearInterval(timer);
@@ -507,7 +524,16 @@
         const i = phases.findIndex((p) => p.id === state.phase);
         if (i < phases.length - 1) {
           setPhase(phases[i + 1].id, { fromPlayback: true });
+        } else if (tour && tour.length) {
+          // Opening tour: after the last phase's hold, the next tab plays from the beginning.
+          state.playing = false;
+          clearInterval(timer);
+          showView(tour.shift());
+          setPhase("all", { fromPlayback: true }); // views clear when playback starts from "All"
+          play();
+          return;
         } else {
+          tour = null;
           // Finished: land on the full picture.
           state.playing = false;
           clearInterval(timer);
@@ -589,5 +615,22 @@
 
     readHash();
     render();
+
+    // Opening tour: on a plain visit (no link to a phase or project), each tab in turn plays
+    // through the phases, holding the last phase for HOLD_MS before the next tab starts; it ends
+    // on "All". Waits for the first tab to be ready (the map loads its outlines), at most 3 s.
+    // Any click or key press in the work map first cancels it.
+    if (!location.hash && !reduceMotion && views.length) {
+      let touched = false;
+      root.addEventListener("pointerdown", () => (touched = true), { capture: true });
+      root.addEventListener("keydown", () => (touched = true), { capture: true });
+      const first = views[0];
+      Promise.race([Promise.resolve(first.ready).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]).then(() => {
+        if (touched || state.playing || state.phase !== "all") return;
+        if (active !== first) showView(first);
+        play();
+        tour = views.slice(1); // after play(): play() itself doesn't touch the tour
+      });
+    }
   }
 })();

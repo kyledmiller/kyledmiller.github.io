@@ -1,8 +1,9 @@
 ---
 layout: about
-title: About
-permalink: /about/
-nav: true
+title: About_old
+permalink: /about_old/
+published: false # kept for reference; not built or linked. Set to true (and nav: true) to bring it back.
+nav: false
 nav_order: 1
 subtitle: Research Scientist @ Citrine Informatics &ensp;|&ensp; AI/ML + Materials ⇐ Collaborative research
 
@@ -37,7 +38,7 @@ Materials design and discovery &ensp;|&ensp; Sequential/active learning &ensp;|&
 ### Current Work
 
 <img src="{{ '/assets/img/logo_citrine.png' | relative_url }}" alt="Citrine Informatics logo"   style="width: 20px; float: left; margin-right: 8px; margin-bottom: 0px; margin-top: 2px;">
-**Research Scientist** @ *[Citrine Informatics](https://citrine.io/), [External Research Department](https://citrine.io/resources/research/)*\\
+**Research Scientist** @ *[Citrine Informatics](https://citrine.io/), [External Research Department](https://citrine.io/company/research/)*\\
 ⇒ Designing AI/ML-driven development workflows for nuclear waste forms, catalysts, magnets, superconductors, and printed alloys\\
 ⇒ Managing ongoing projects & writing proposals for multi-institution interdisciplinary government grants\\
 ⇒ Presenting at conferences to disseminate research and build collaborator network\\
