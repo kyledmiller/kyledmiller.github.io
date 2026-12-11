@@ -75,9 +75,10 @@ topics:
           - nuclear waste
           - electrocatalysis
           - photovoltaics
-      - name: Manufacturing
+      - name: Manufacturing & electronics
         tags:
           - additive manufacturing
+          - microelectronics
 
 institutions:
   - id: citrine
@@ -265,6 +266,13 @@ institutions:
     lat: 37.871 # city-level
     lon: -122.273
 
+  - id: nasa-ames
+    name: NASA Ames Research Center
+    short: NASA Ames
+    location: Moffett Field, CA, USA
+    lat: 37.415
+    lon: -122.064
+
   - id: casus
     name: CASUS / Helmholtz-Zentrum Dresden-Rossendorf
     short: CASUS
@@ -347,7 +355,7 @@ positions:
         summary: Data infrastructure and multi-fidelity ML that link high-throughput catalyst screening to MEA and electrolyzer performance, for model-guided inverse design of electrocatalysts.
         tags: [database construction, AI/ML modeling, electrocatalysis, uncertainty quantification]
         publications: []
-        collaborators: [conor-rooney, hailiang-wang]
+        collaborators: [conor-rooney, hailiang-wang, david-shepard]
         collaborator_institutions: [oxylus, yale, pidc]
         funding: "DOE ARPA-E"
         links: []
@@ -384,7 +392,7 @@ positions:
         tags: [database construction, AI/ML modeling, superconductors, quantum computing]
         publications: []
         collaborators: [roel-van-beeumen, ryan-larose, zhenglu-li, milan-kornjaca, nicolas-sawaya, norm-tubman]
-        collaborator_institutions: [lbnl, msu, usc, quera, azulene-labs]
+        collaborator_institutions: [lbnl, msu, usc, quera, azulene-labs, nasa-ames]
         funding: "DOE ARPA-E"
         links: []
 
@@ -443,7 +451,7 @@ positions:
         start: 2023
         end: 2025
         summary: Built closed-loop ML + DFT screening workflow; predicted strain-dependent ferroelectricity in 7 new candidates.
-        tags: [ferroelectrics, DFT, sequential/active learning, structure–property relationships]
+        tags: [ferroelectrics, DFT, sequential/active learning, structure–property relationships, microelectronics]
         publications: [miller2024] # thesis; TODO add paper when out
         collaborator_institutions: []
 
@@ -461,7 +469,7 @@ positions:
         start: 2019
         end: 2021
         summary: Built database and ML model for classifying metals, insulations, and metal–insulator transition (MIT) materials.
-        tags: [AI/ML modeling, database construction, structure–property relationships, correlated electron materials]
+        tags: [AI/ML modeling, database construction, structure–property relationships, correlated electron materials, microelectronics]
         publications: [georgescu2021]
         collaborator_institutions: [mit]
 
@@ -470,7 +478,7 @@ positions:
         start: 2019
         end: 2021
         summary: First-principles study of electronic phase transitions across electron concentration in a superstructure of the well-known metal insulator transition (MIT)-hosting structure rutile. 
-        tags: [correlated electron materials, DFT, structure–property relationships]
+        tags: [correlated electron materials, DFT, structure–property relationships, microelectronics]
         publications: [miller2022]
         collaborator_institutions: []
 
@@ -488,7 +496,7 @@ positions:
         start: 2020
         end: 2021
         summary: Generated DFT dataset and ML model for stability of trirutile crystal structures.
-        tags: [structure–property relationships, DFT, AI/ML modeling, correlated electron materials]
+        tags: [structure–property relationships, DFT, AI/ML modeling, correlated electron materials, microelectronics]
         publications: [schueller2021]
         collaborator_institutions: [ucsb]
 
@@ -565,49 +573,50 @@ independent_projects: [] # none right now; list a phase's under its `projects:`
 # Shown on the page only if they co-authored a linked paper OR have a `role`.
 # role: advisor | mentor | collaborator | experimental collaborator | ...
 collaborators:
-  - { id: rondinelli, name: "Rondinelli, James M.", institution: nu, role: PhD advisor }
-  - { id: puggioni,   name: "Puggioni, Danilo",     institution: nu }
-  - { id: georgescu,  name: "Georgescu, Alexandru B.", institution: nu } # verify
-  - { id: apley,      name: "Apley, Daniel W.",     institution: nu }
-  - { id: wagner,     name: "Wagner, Nicholas",     institution: nu }
-  - { id: olivetti,   name: "Olivetti, Elsa A.",    institution: mit }
-  - { id: modine,     name: "Modine, Normand A.",   institution: sandia, role: internship mentor } # verify role
-  - { id: fiedler,    name: "Fiedler, Lenz",        institution: casus }
-  - { id: cangi,      name: "Cangi, Attila",        institution: casus }
   - { id: saal,       name: "Saal, James E.",       institution: citrine, role: Research supervisor }
   - { id: kroenlein,  name: "Kroenlein, Kenneth",   institution: citrine }
   - { id: musto,      name: "Musto, Marco",         institution: citrine}
   - { id: venetos,    name: "Venetos, Maxwell C.",  institution: citrine }
-  - { id: seshadri,   name: "Seshadri, Ram",        institution: ucsb }
-  - { id: schueller,  name: "Schueller, Emily C.",  institution: ucsb }
-  - { id: wilson,     name: "Wilson, Stephen D.",   institution: ucsb }
-  - { id: du,         name: "Du, Jincheng",         institution: unt }
+  - { id: modine,     name: "Modine, Normand A.",   institution: sandia, role: Internship advisor } # verify role
+  - { id: rondinelli, name: "Rondinelli, James M.", institution: nu, role: PhD advisor }
+  - { id: puggioni,   name: "Puggioni, Danilo",     institution: nu, role: PhD mentor }
+  - { id: georgescu,  name: "Georgescu, Alexandru B.", institution: nu } # verify
+  - { id: apley,      name: "Apley, Daniel W.",     institution: nu }
+  - { id: wagner,     name: "Wagner, Nicholas",     institution: nu }
+  - { id: holmes,     name: "Holmes, Russell",      institution: umn, role: REU advisor }
+  - { id: jankowski,  name: "Jankowski, Eric",      institution: bsu, role: REU advisor }
+  - { id: du,         name: "Du, Jincheng",         institution: unt, role: Co-PI }
   - { id: kalahe,     name: "Kalahe, Jayani",       institution: unt }
   - { id: peterson,   name: "Peterson, Miroslava",  institution: pnnl }
-  - { id: riley,      name: "Riley, Brian J.",      institution: pnnl }
-  - { id: vienna,     name: "Vienna, John D.",      institution: pnnl }
+  - { id: riley,      name: "Riley, Brian J.",      institution: pnnl, role: Co-PI }
+  - { id: vienna,     name: "Vienna, John D.",      institution: pnnl, role: Co-PI }
   - { id: lu,         name: "Lu, Xiaonan",          institution: pnnl }
+  - { id: stuart-maloy, name: "Maloy, Stuart", institution: pnnl, role: Co-PI }
   - { id: price,      name: "Price, Stephen",       institution: wpi }
-  - { id: cote,       name: "Cote, Danielle L.",    institution: wpi }
+  - { id: cote,       name: "Cote, Danielle L.",    institution: wpi, role: Co-PI }
   - { id: rundensteiner, name: "Rundensteiner, Elke A.", institution: wpi }
-  - { id: jankowski,  name: "Jankowski, Eric",      institution: bsu, role: REU advisor }
-  - { id: holmes,     name: "Holmes, Russell",      institution: umn, role: REU advisor }
   - { id: conor-rooney, name: "Rooney, Conor", institution: oxylus, role: PI }
   - { id: hailiang-wang, name: "Wang, Hailiang", institution: yale, role: Co-PI }
+  - { id: david-shepard, name: "Shepard, David", institution: pidc, role: Co-PI }
   - { id: siddhartha-pathak, name: "Pathak, Siddhartha", institution: iastate, role: PI }
   - { id: iver-anderson, name: "Anderson, Iver", institution: ames-lab, role: Co-PI }
-  - { id: stuart-maloy, name: "Maloy, Stuart", institution: pnnl, role: Co-PI }
   - { id: dalong-zhang, name: "Zhang, Dalong", institution: baylor, role: Co-PI }
   - { id: kevin-field, name: "Field, Kevin", institution: umich, role: Collaborator }
   - { id: william-bailey, name: "Bailey, William", institution: columbia, role: PI }
   - { id: ilon-joseph, name: "Joseph, Ilon", institution: llnl, role: Co-PI } # project lead
   - { id: katherine-klymko, name: "Klymko, Katherine", institution: lbnl, role: Co-PI }
-  - { id: pedro-lopes, name: "Lopes, Pedro", institution: quera, role: Co-PI } 
   - { id: roel-van-beeumen, name: "Van Beeumen, Roel", institution: lbnl, role: PI }
+  - { id: pedro-lopes, name: "Lopes, Pedro", institution: quera, role: Co-PI } 
+  - { id: milan-kornjaca, name: "Kornjača, Milan", institution: quera, role: Co-PI }
   - { id: ryan-larose, name: "LaRose, Ryan", institution: msu, role: Co-PI }
   - { id: zhenglu-li, name: "Li, Zhenglu", institution: usc, role: Co-PI }
-  - { id: milan-kornjaca, name: "Kornjača, Milan", institution: quera, role: Co-PI }
   - { id: nicolas-sawaya, name: "Sawaya, Nicolas", institution: azulene-labs, role: Co-PI }
-  - { id: norm-tubman, name: "Tubman, Norm", institution: null, role: Co-PI } # affiliation unknown
+  - { id: norm-tubman, name: "Tubman, Norm", institution: nasa-ames, role: Co-PI }
+  - { id: fiedler,    name: "Fiedler, Lenz",        institution: casus }
+  - { id: cangi,      name: "Cangi, Attila",        institution: casus, role: Co-PI }
+  - { id: seshadri,   name: "Seshadri, Ram",        institution: ucsb, role: Co-PI }
+  - { id: schueller,  name: "Schueller, Emily C.",  institution: ucsb }
+  - { id: wilson,     name: "Wilson, Stephen D.",   institution: ucsb, role: Co-PI }
+  - { id: olivetti,   name: "Olivetti, Elsa A.",    institution: mit, role: Co-PI }
   # Co-authors not listed here still appear on their papers, just without a map pin.
   # Non-author collaborators: add them here WITH a role, then list their id in a project's `collaborators:`.

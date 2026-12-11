@@ -87,7 +87,7 @@ html[data-theme="dark"] { --wm-heading-color: #26baa1; }
 .wm-link { fill: none; stroke: var(--global-text-color-light); stroke-width: calc(1.5px * var(--u)); stroke-opacity: 0.35; stroke-linecap: round; transition: stroke-opacity 0.2s, stroke 0.2s; }
 .wm-link.is-dense { stroke: var(--global-text-color); stroke-opacity: 0.9; stroke-width: calc(2px * var(--u)); }
 .wm-legend .wm-link { stroke-opacity: 0.6; }
-.wm-link-hit { fill: none; stroke: transparent; stroke-width: calc(12px * var(--u)); }
+.wm-link-hit { fill: none; stroke: transparent; stroke-width: calc(8px * var(--u)); }
 
 .wm-pt { cursor: pointer; outline: none; }
 .wm-hit { fill: transparent; }

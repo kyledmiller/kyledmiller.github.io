@@ -49,6 +49,24 @@
     let latest = null;
     let drawn = null; // things computed once the geometry is in
     const hover = { project: null, institution: null, link: null }; // what the pointer is over
+    // Leaving a dot or line waits a moment before clearing, so gliding between neighbours
+    // swaps the tooltip instead of hiding and re-showing it (and re-placing every label).
+    let leaveTimer = 0;
+    function hoverOn(target, html, key, id) {
+      clearTimeout(leaveTimer);
+      hover.institution = key === "institution" ? id : null;
+      hover.link = key === "link" ? id : null;
+      showTip(target, html);
+      emphasize();
+    }
+    function hoverOff() {
+      clearTimeout(leaveTimer);
+      leaveTimer = setTimeout(() => {
+        hideTip();
+        hover.institution = hover.link = null;
+        emphasize();
+      }, 120);
+    }
     const current = { u: 1, sized: false }; // u = SVG units per screen pixel, kept up to date on resize
     let prevPhase = null;
 
@@ -187,7 +205,7 @@
         current.sized = true;
         const u = 1 / k;
         svg.style("--u", u);
-        pt.select(".wm-hit").attr("r", 14 * u);
+        pt.select(".wm-hit").attr("r", 8 * u); // just past the dot (5–6px) so neighbours don't overlap
         pt.select(".wm-pt-mine").attr("r", 6 * u);
         pt.select(".wm-pt-collab").attr("r", 5 * u);
         fanOut(u);
@@ -213,6 +231,7 @@
 
       pt.on("click", (e, d) => {
         e.stopPropagation();
+        clearTimeout(leaveTimer);
         hideTip();
         ctx.selectInstitution(d.id);
       })
@@ -222,16 +241,8 @@
             ctx.selectInstitution(d.id);
           }
         })
-        .on("pointerenter focus", (e, d) => {
-          showTip(e.currentTarget, institutionTip(d));
-          hover.institution = d.id;
-          emphasize();
-        })
-        .on("pointerleave blur", () => {
-          hideTip();
-          hover.institution = null;
-          emphasize();
-        });
+        .on("pointerenter focus", (e, d) => hoverOn(e.currentTarget, institutionTip(d), "institution", d.id))
+        .on("pointerleave blur", hoverOff);
 
       svg.on("click", () => ctx.clearSelection());
 
@@ -346,7 +357,7 @@
       if (folks.length > 5) names.push(`${folks.length - 5} more`);
       return `<strong>${esc(i.name)}</strong><br><span class="wm-muted">${esc(i.location)}</span>
         ${mine.map((p) => `<br>${esc(p.title)} <span class="wm-muted">${esc(years(p))}</span>`).join("")}
-        ${folks.length ? `<br>${s.phase === "all" ? "" : "This phase: "}${names.join(", ")}` : ""}`;
+        ${folks.length ? `<br>${names.join(", ")}` : ""}`;
     }
 
     // ---------------------------------------------------------------- update
@@ -477,16 +488,8 @@
       entering
         .append("path")
         .attr("class", "wm-link-hit")
-        .on("pointerenter", (e, d) => {
-          showTip(e.currentTarget, linkTip(d));
-          hover.link = d.key;
-          emphasize();
-        })
-        .on("pointerleave", () => {
-          hideTip();
-          hover.link = null;
-          emphasize();
-        });
+        .on("pointerenter", (e, d) => hoverOn(e.currentTarget, linkTip(d), "link", d.key))
+        .on("pointerleave", hoverOff);
       const all = entering.merge(links);
       // select() (unlike selectAll) passes each group's fresh datum down to its paths.
       all.select(".wm-link").attr("d", (d) => curve(xy[d.from], xy[d.to]));

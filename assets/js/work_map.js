@@ -367,7 +367,12 @@
         ? `${esc(position.short || position.title)} @ ${esc(inst[position.institution]?.name)}`
         : `Independent project${p.institution ? ` · ${esc(inst[p.institution]?.name)}` : ""}`;
       const papers = p.publications.map((k) => pubs[k]).filter(Boolean);
-      const folks = p.people.map((id) => people[id]).filter(Boolean);
+      // People grouped by institution (alphabetical; unaffiliated last), listed order kept within each.
+      const instName = (f) => inst[f.institution]?.name || "￿";
+      const folks = p.people
+        .map((id) => people[id])
+        .filter(Boolean)
+        .sort((a, b) => instName(a).localeCompare(instName(b)));
       return `
         <button type="button" class="wm-back">← ${esc(backLabel())}</button>
         <h4>${esc(p.title)}</h4>
