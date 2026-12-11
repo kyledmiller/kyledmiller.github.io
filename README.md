@@ -7,7 +7,7 @@ Materials design and discovery &ensp;|&ensp; Sequential/active learning &ensp;|&
 
 ### Current Work
 
-Research Scientist @ *[Citrine Informatics](https://citrine.io/), [External Research Department](https://citrine.io/resources/research/)*  
+Research Scientist @ *[Citrine Informatics](https://citrine.io/), [External Research Department](https://citrine.io/company/research/)*  
 ⇒ Designing AI/ML-driven development workflows for nuclear waste forms, catalysts, magnets, superconductors, and printed alloys  
 ⇒ Managing ongoing projects & writing proposals for multi-institution interdisciplinary government grants  
 ⇒ Presenting at conferences to disseminate research and build collaborator network  
