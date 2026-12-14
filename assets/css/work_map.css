@@ -354,3 +354,13 @@ html.transition .wm-web svg * { transition: none !important; }
   .post.has-side-image .post-header-image picture { position: absolute; inset: 0; margin: 0; }
   .post.has-side-image .post-header-image img { width: 100%; height: 100%; object-fit: cover; object-position: 45% 45%; }
 }
+
+/* Dotted line from one of my places to the next (map build-up). Round caps on zero-length dashes = dots. */
+.wm-step {
+  fill: none;
+  stroke: var(--global-theme-color);
+  stroke-width: calc(2.5px * var(--u));
+  stroke-linecap: round;
+  stroke-dasharray: 0 calc(6px * var(--u));
+  pointer-events: none;
+}

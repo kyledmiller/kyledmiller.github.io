@@ -18,6 +18,8 @@
   const INSET = 150; // inset box size, for places outside the US
   const PAD = 12;
   const MS = 650; // transition length
+  const PATH_BEND = -0.15; // dotted lines between my places bow the other way from collaboration lines
+  const STEP_FAINT = 0.35; // their opacity once drawn
 
   (window.WorkMapViews = window.WorkMapViews || []).push(function mapView(el, ctx) {
     const d3 = window.d3;
@@ -124,6 +126,7 @@
       });
 
       const gLinks = svg.append("g").attr("class", "wm-links");
+      const gPath = svg.append("g").attr("class", "wm-path"); // dotted line from one of my places to the next
       const gPts = svg.append("g").attr("class", "wm-pts");
 
       const mine = new Set(data.positions.map((p) => p.institution));
@@ -224,6 +227,7 @@
         current.u = u;
         emphasize(); // re-place collaborator labels for the new size
         gLinks.selectAll("g").select(".wm-link").attr("d", (d) => curve(xy[d.from], xy[d.to]));
+        gPath.selectAll("path").attr("d", (d) => curve(xy[d.from], xy[d.to], PATH_BEND));
         gLinks.selectAll("g").select(".wm-link-hit").attr("d", (d) => curve(xy[d.from], xy[d.to]));
       };
       new ResizeObserver(scale).observe(svg.node());
@@ -246,15 +250,22 @@
 
       svg.on("click", () => ctx.clearSelection());
 
-      return { pt, gLinks, xy, pts, scale };
+      return { pt, gLinks, gPath, xy, pts, scale };
     }
 
     // Quadratic curve between two points, bowed upward so lines read the same way.
-    function curve([x1, y1], [x2, y2], bend = 0.2) {
+    // `part` < 1 gives just the first part of the curve (for drawing it in without moving its dots).
+    function curve([x1, y1], [x2, y2], bend = 0.2, part = 1) {
       const dx = x2 - x1;
       const dy = y2 - y1;
       const s = dx >= 0 ? 1 : -1;
-      return `M${x1},${y1} Q${(x1 + x2) / 2 + s * dy * bend},${(y1 + y2) / 2 - s * dx * bend} ${x2},${y2}`;
+      const cx = (x1 + x2) / 2 + s * dy * bend;
+      const cy = (y1 + y2) / 2 - s * dx * bend;
+      if (part >= 1) return `M${x1},${y1} Q${cx},${cy} ${x2},${y2}`;
+      // de Casteljau: the curve up to `part` is itself a quadratic.
+      const lerp = (a, b) => a + (b - a) * part;
+      const [qx, qy] = [lerp(x1, cx), lerp(y1, cy)];
+      return `M${x1},${y1} Q${qx},${qy} ${lerp(qx, lerp(cx, x2))},${lerp(qy, lerp(cy, y2))}`;
     }
 
     // Darken the lines tied to whatever is hovered, or else to the selection.
@@ -365,7 +376,7 @@
     function update(state, instant = false) {
       if (!current.sized) drawn.scale();
       if (!current.sized) return 0; // hidden: work_map.js calls again when this tab is shown
-      const { pt, gLinks, xy } = drawn;
+      const { pt, gLinks, gPath, xy } = drawn;
       const t = (sel) => sel.transition().duration(instant ? 0 : dur);
       const order = (id) => (id === "all" ? Infinity : phases.findIndex((p) => p.id === id));
       const cur = order(state.phase);
@@ -431,21 +442,40 @@
         pt.interrupt().style("opacity", 0);
         pt.select(".wm-pt-mine").interrupt().attr("r", 6 * current.u);
         gLinks.selectAll("g").interrupt().remove(); // every line draws again
+        gPath.selectAll("path").interrupt().remove();
       }
+      // My places in this phase, in the order they build up: education/work first, then internships.
+      const here = [...ctx.positionsIn(state.phase)].sort(
+        (a, b) => (a.kind === "internship") - (b.kind === "internship") || a.start - b.start
+      );
+      const route = state.phase === "all" ? [] : [...new Set(here.map((p) => p.institution))].filter((id) => xy[id]);
+      const steps = route.slice(1).map((to, i) => ({ key: `${state.phase}:${route[i]}>${to}`, from: route[i], to }));
+
       const POP = 450; // an internship popping in
       const LINE = 800; // one line drawing
       const RING = 300; // a collaborator ring fading in
       const nodeAt = {}; // my place id → { delay, pop }
       const ringAt = {}; // collaborator id → delay
+      const STEP = 700; // the dotted line to my next place drawing
       const lineAt = {}; // line key → delay
+      const stepAt = {}; // dotted line key → { draw, fade } delays
       let busy = 0;
       if (seq) {
-        const here = [...ctx.positionsIn(state.phase)].sort(
-          (a, b) => (a.kind === "internship") - (b.kind === "internship") || a.start - b.start
-        );
         const mainHere = new Set(here.filter((p) => p.kind !== "internship").map((p) => p.institution));
         let T = 0;
-        [...new Set(here.map((p) => p.institution))].forEach((id) => {
+        let fading = null; // the dotted line that fades once the next thing starts moving
+        const next = (at) => {
+          if (fading) fading.fade = at;
+          fading = null;
+        };
+        route.forEach((id, k) => {
+          if (k) {
+            // A dotted line runs from my previous place to this one, then this one appears.
+            const step = (stepAt[steps[k - 1].key] = { draw: T });
+            next(T);
+            T += STEP;
+            fading = step;
+          }
           const pop = !mainHere.has(id);
           nodeAt[id] = { delay: T, pop };
           const shown = T + (pop ? POP : dur);
@@ -456,10 +486,12 @@
             const arrive = lineAt[l.key] + LINE * 0.7;
             if (!(l.to in ringAt) || arrive < ringAt[l.to]) ringAt[l.to] = arrive;
           });
+          if (out.length) next(shown + 100);
           T = out.length ? shown + 100 + (out.length - 1) * gap + LINE + 150 : shown + 150;
         });
         collabHere.forEach((id) => (ringAt[id] ??= T)); // collaborators with no line come in last
         busy = Math.max(T, ...Object.values(ringAt).map((t) => t + RING));
+        next(T); // the last one fades as the remaining rings come in (or as the build-up ends)
       }
       pt.each(function (d) {
         const node = d3.select(this);
@@ -512,6 +544,33 @@
       } else {
         t(entering).style("opacity", 1);
       }
+      // Dotted lines between my places, in the order they came. Faint at rest; during the build-up
+      // each one draws in at full strength and fades once the next thing starts.
+      const trail = gPath.selectAll("path").data(steps, (d) => d.key);
+      trail.exit().interrupt().call((sel) => t(sel).style("opacity", 0).remove());
+      const stepping = trail.enter().append("path").attr("class", "wm-step").attr("d", (d) => curve(xy[d.from], xy[d.to], PATH_BEND));
+      if (seq) {
+        stepping.style("opacity", 0).each(function (d) {
+          const at = stepAt[d.key];
+          d3.select(this)
+            .transition()
+            .delay(at.draw)
+            .duration(STEP)
+            .ease(d3.easeCubicInOut)
+            .on("start", function () {
+              this.style.opacity = 1;
+            })
+            .attrTween("d", () => (k) => curve(xy[d.from], xy[d.to], PATH_BEND, k))
+            .transition()
+            .delay(Math.max(0, (at.fade ?? 0) - at.draw - STEP)) // counted from the end of the draw
+            .duration(dur)
+            .style("opacity", STEP_FAINT);
+        });
+      } else {
+        stepping.style("opacity", 0);
+        t(stepping.merge(trail)).style("opacity", STEP_FAINT); // also takes back any still fading out
+      }
+
       emphasize();
 
       // Text alternative
