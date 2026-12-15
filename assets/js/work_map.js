@@ -5,6 +5,7 @@
 // Views (the map, the topic timeline, the topic web) live in their own files and register
 // themselves on window.WorkMapViews as
 //   (element, ctx) => ({ label, update(state) -> busy ms, hover(projectId), ready? })
+//   update(state) with state.instant: jump straight to the finished picture (Pause), no animation.
 // where the optional `ready` is a promise that settles once the view can draw.
 // With more than one view, a tab bar switches between them; hidden views stay in sync.
 // Picking a tab replays the phases there; a plain visit opens with a tour of every tab.
@@ -60,6 +61,9 @@
     const state = { phase: "all", project: null, institution: null, conference: null, tag: null, playing: false, still: false, elapsed: 0, dwell: HOLD_MS };
     let timer = null;
     let lastTick = 0;
+    // Progress fill on the phase buttons, only while playing: phases already played stay full and
+    // the current one fills toward the move to the next.
+    const played = new Set();
     let tour = null; // tabs still to play in the opening tour (see the end of this file)
 
     // ------------------------------------------------------------ skeleton
@@ -242,11 +246,25 @@
         ${ph.summary ? `<p>${esc(ph.summary)}</p>` : ""}`;
     }
 
+    // How full a phase button is, as a CSS width. `elapsed` defaults to the last tick's; the frame
+    // loop passes a live value so the fill moves smoothly between ticks.
+    function fillOf(id, elapsed = state.elapsed) {
+      if (!state.playing) return "0";
+      if (played.has(id)) return "100%";
+      return id === state.phase && id !== "all" ? `${Math.min(100, (100 * elapsed) / state.dwell)}%` : "0";
+    }
+    function fillFrame() {
+      if (!state.playing) return;
+      const seg = segs.find((s) => s.dataset.phase === state.phase);
+      if (seg) seg.querySelector(".wm-fill").style.width = fillOf(state.phase, state.elapsed + performance.now() - lastTick);
+      requestAnimationFrame(fillFrame);
+    }
+
     function renderSegs() {
       segs.forEach((s) => {
         const on = s.dataset.phase === state.phase;
         s.setAttribute("aria-pressed", String(on));
-        s.querySelector(".wm-fill").style.width = on && state.playing ? `${Math.min(100, (100 * state.elapsed) / state.dwell)}%` : "0";
+        s.querySelector(".wm-fill").style.width = fillOf(s.dataset.phase);
       });
       playBtn.textContent = state.playing ? "❚❚ Pause" : "▶ Play";
       playBtn.setAttribute("aria-label", state.playing ? "Pause" : "Play through phases");
@@ -435,7 +453,7 @@
             const i = inst[p.institution] || {};
             const n = projects.filter((x) => x.position === p.id).length;
             return `
-            <li class="wm-pos">
+            <li class="wm-pos" data-position="${esc(p.id)}">
               ${i.logo ? `<img src="${esc(i.logo)}" alt="">` : ""}
               <div>
                 <button type="button" class="wm-pos-link" data-phase="${esc(p.phase)}" title="Show ${esc(phaseOf(p.phase)?.title || "")}">${esc(p.title)}</button><br>
@@ -612,24 +630,23 @@
       syncHash();
     }
 
+    // Play moves on to the next phase (the one on screen is already complete: see pause), or starts
+    // over from the first after the last one or "All".
     function play() {
       if (state.playing) return;
-      // Start from the first phase unless resuming mid-phase.
-      const restart = state.phase === "all" || (state.phase === phases[phases.length - 1].id && state.elapsed === 0);
+      const i = phases.findIndex((p) => p.id === state.phase);
+      const next = i >= 0 && i < phases.length - 1 ? i + 1 : 0;
       state.playing = true; // set first so views know this phase change is part of playback
-      state.project = null;
-      state.institution = null;
-      state.conference = null;
-      if (state.tag) {
-        state.tag = null;
-        renderCards();
-      }
+      played.clear();
+      phases.slice(0, next).forEach((p) => played.add(p.id));
       lastTick = performance.now();
-      timer = setInterval(tick, 100); // CSS transition smooths the fill between ticks
-      if (restart) setPhase(phases[0].id, { fromPlayback: true });
-      else render({ cardsToo: false });
+      timer = setInterval(tick, 100);
+      setPhase(phases[next].id, { fromPlayback: true });
+      if (!reduceMotion) requestAnimationFrame(fillFrame); // smooth; with reduced motion it steps with each tick
     }
 
+    // Pause skips to the end of the current phase: every view jumps to its finished state and all
+    // the cards and papers show, so there's nothing half-done to remember.
     function pause() {
       tour = null; // anything that pauses also ends the opening tour
       unstage(); // ...and shows any cards and papers still waiting for the build-up
@@ -637,7 +654,7 @@
       state.playing = false;
       clearInterval(timer);
       renderSegs();
-      views.forEach((v) => updateView(v, state)); // e.g. the map hides its playback-only labels
+      views.forEach((v) => updateView(v, { ...state, instant: true }));
     }
 
     function tick() {
@@ -648,6 +665,7 @@
       if (state.elapsed >= state.dwell) {
         const i = phases.findIndex((p) => p.id === state.phase);
         if (i < phases.length - 1) {
+          played.add(state.phase);
           setPhase(phases[i + 1].id, { fromPlayback: true });
         } else if (tour && tour.length) {
           // Opening tour: after the last phase's hold, the next tab plays from the beginning.
@@ -666,7 +684,7 @@
           return;
         }
       }
-      if (!reduceMotion) renderSegs();
+      if (reduceMotion) renderSegs(); // otherwise the frame loop moves the fill
     }
 
     // ---------------------------------------------------------- URL hash
@@ -714,12 +732,15 @@
         li.classList.toggle("is-hot", li.dataset.projects.split(" ").some((id) => pubIds.includes(id)))
       );
     }
-    const hoverProjects = (ids, from = null) => {
-      if (ids.join(" ") === hovered) return;
-      hovered = ids.join(" ");
-      views.forEach((v) => v.hover && v.hover(ids[0] || null, ids));
-      // A hovered card lights up its papers in the Publications list, and a hovered paper its cards.
-      highlight(ids, from === "pub" ? ids : [], from === "card" ? ids : []);
+    // `places`: institutions to mark too (a hovered position's, even when it has no projects).
+    const hoverProjects = (ids, from = null, places = []) => {
+      const key = `${ids.join(" ")}|${places.join(" ")}`;
+      if (key === hovered) return;
+      hovered = key;
+      views.forEach((v) => v.hover && v.hover(ids[0] || null, ids, places));
+      // A hovered card lights up its papers in the Publications list, a hovered paper its cards,
+      // and a hovered position both.
+      highlight(ids, from === "card" ? [] : ids, from === "pub" ? [] : ids);
     };
     const cardIds = (e) => [e.target.closest(".wm-card")?.dataset.project].filter(Boolean);
     const pubIds = (e) => (e.target.closest("li[data-projects]")?.dataset.projects || "").split(" ").filter(Boolean);
@@ -731,6 +752,16 @@
     pubsCard.addEventListener("pointerleave", () => hoverProjects([]));
     pubsCard.addEventListener("focusin", (e) => hoverProjects(pubIds(e), "pub"));
     pubsCard.addEventListener("focusout", () => hoverProjects([]));
+    // A position in the side panel: its projects (cards, papers, map lines) and its place on the map.
+    const hoverPosition = (e) => {
+      const id = e.target.closest("li.wm-pos[data-position]")?.dataset.position;
+      if (!id || !pos[id]) return hoverProjects([]);
+      hoverProjects(projects.filter((x) => x.position === id).map((x) => x.id), "pos", [pos[id].institution]);
+    };
+    detail.addEventListener("pointerover", hoverPosition);
+    detail.addEventListener("pointerleave", () => hoverProjects([]));
+    detail.addEventListener("focusin", hoverPosition);
+    detail.addEventListener("focusout", () => hoverProjects([]));
 
     cards.addEventListener("click", (e) => {
       const card = e.target.closest(".wm-card");

@@ -410,7 +410,7 @@
       update(state) {
         latest = { phase: state.phase, project: state.project, institution: state.institution, tag: state.tag, playing: state.playing };
         if (!ready && layout()) ready = true; // just shown: lay out now, so this update can animate
-        return ready ? update(latest) : 0;
+        return ready ? update(latest, !!state.instant) : 0;
       },
       // Called by work_map.js when a project card is hovered or focused (null when it leaves).
       hover(projectId) {

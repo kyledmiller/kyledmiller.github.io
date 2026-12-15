@@ -56,7 +56,7 @@
     let ready = false;
     let latest = null;
     let drawn = null; // things computed once the geometry is in
-    const hover = { projects: [], institution: null, link: null, venue: null }; // what the pointer is over
+    const hover = { projects: [], places: [], institution: null, link: null, venue: null }; // what the pointer is over (places: a hovered position's)
     const flashing = new Set(); // projects just revealed during a build-up (briefly emphasized)
     // Leaving a dot or line waits a moment before clearing, so gliding between neighbours
     // swaps the tooltip instead of hiding and re-showing it (and re-placing every label).
@@ -392,7 +392,7 @@
       // just-revealed project that has no line to light up.
       const lined = new Set(drawn.gLinks.selectAll(".wm-link").data().flatMap((l) => [...l.projects]));
       const ringed = [...hover.projects, ...[...flashing].filter((id) => !lined.has(id))];
-      const homes = [...new Set(ringed.map((id) => ctx.projById[id]?.institution))].filter((id) => id && drawn.xy[id]);
+      const homes = [...new Set([...ringed.map((id) => ctx.projById[id]?.institution), ...hover.places])].filter((id) => id && drawn.xy[id]);
       const u = current.u;
       const ring = drawn.gRing.selectAll("circle").data(homes, (d) => d);
       ring.exit().interrupt().transition().duration(dur ? 150 : 0).attr("opacity", 0).remove();
@@ -597,6 +597,15 @@
       if (!current.sized) return 0; // hidden: work_map.js calls again when this tab is shown
       const { pt, cf, gLinks, gPath, gTrip, xy, venueOf } = drawn;
       const t = (sel) => sel.transition().duration(instant ? 0 : dur);
+      if (instant) {
+        // Cut any build-up short and finish what it left half-drawn: lines, popping dots, diamonds.
+        svg.selectAll("*").interrupt();
+        gLinks.selectAll(".wm-link").attr("stroke-dasharray", null).attr("stroke-dashoffset", null);
+        gTrip.selectAll("path").attr("d", (d) => curve(xy[d.from], xy[d.to], TRIP_BEND)).classed("is-drawn", true);
+        gPath.selectAll("path").attr("d", (d) => curve(xy[d.from], xy[d.to], PATH_BEND));
+        cf.select(".wm-conf-mark").attr("transform", "scale(1)");
+        pt.select(".wm-pt-mine").attr("r", 6 * current.u);
+      }
       const order = (id) => (id === "all" ? Infinity : phases.findIndex((p) => p.id === id));
       const cur = order(state.phase);
       const status = (phase) => (state.phase === "all" || phase === state.phase ? "current" : order(phase) < cur ? "past" : "future");
@@ -948,11 +957,13 @@
       // Returns how long (ms) the animations it just started will take.
       update(state) {
         latest = { phase: state.phase, project: state.project, institution: state.institution, conference: state.conference, tag: state.tag, playing: state.playing, still: state.still };
-        return ready ? update(latest) : 0;
+        return ready ? update(latest, !!state.instant) : 0;
       },
-      // Called by work_map.js when a project card or a paper is hovered or focused (nothing when it leaves).
-      hover(projectId, projectIds) {
+      // Called by work_map.js when a project card, a paper or a position is hovered or focused
+      // (nothing when it leaves). `places`: a hovered position's institution, ringed too.
+      hover(projectId, projectIds, places) {
         hover.projects = projectIds || (projectId ? [projectId] : []);
+        hover.places = places || [];
         emphasize();
       },
       // Called as cards are revealed during a build-up: briefly light up what brought them in.

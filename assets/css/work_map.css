@@ -48,16 +48,15 @@
 .wm-seg-years { display: block; font-size: 0.75rem; color: var(--global-text-color-light); }
 .wm-seg[aria-pressed="true"] { border-color: var(--global-theme-color); box-shadow: inset 0 0 0 1px var(--global-theme-color); }
 .wm-seg[aria-pressed="true"] .wm-seg-title { color: var(--global-theme-color); }
-.wm-seg > span { position: relative; z-index: 1; }
+.wm-seg > span:not(.wm-fill) { position: relative; z-index: 1; } /* text above the fill */
 
-/* progress fill while playing */
+/* progress fill while playing: a teal tint with a solid bar along the bottom, behind the text */
 .wm-fill {
   position: absolute; inset: 0 auto 0 0;
   width: 0;
-  background: var(--global-theme-color);
-  opacity: 0.18;
+  background: color-mix(in srgb, var(--global-theme-color) 28%, transparent);
+  box-shadow: inset 0 -3px 0 var(--global-theme-color);
   z-index: 0;
-  transition: width 0.1s linear;
   pointer-events: none;
 }
 
