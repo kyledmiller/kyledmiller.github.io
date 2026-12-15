@@ -308,11 +308,11 @@ institutions:
 # phase are the span of its positions.
 phases:
   - id: undergrad
-    title: Undergrad
+    title: B.S.
     positions: [ups-bs, umn-reu, bsu-reu]
 
   - id: grad
-    title: Grad school
+    title: PhD
     positions: [nu-phd, sandia-intern]
 
   - id: citrine

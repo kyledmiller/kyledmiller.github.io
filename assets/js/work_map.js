@@ -67,21 +67,33 @@
     let tour = null; // tabs still to play in the opening tour (see the end of this file)
 
     // ------------------------------------------------------------ skeleton
+    // The phases are one timeline bar, each as wide as the years it covers, with the years under the
+    // joins (written once: a phase's start is the one before it's end). "All" sits by Play.
+    const now = new Date();
+    const yearNow = now.getFullYear() + now.getMonth() / 12;
+    const endOf = (p) => (p.end === "present" ? yearNow : p.end + 1);
+    const yearLabel = (y) => (y === "present" ? "Pres." : `${y}`);
+    const phaseSegs = phases.map((p, i) => {
+      const next = phases[i + 1];
+      const span = Math.max(1, (next ? next.start : endOf(p)) - p.start); // runs to the next phase's start
+      const last = !next ? `<span>${esc(yearLabel(p.end))}</span>` : "";
+      return `
+            <div class="wm-phase" style="flex-grow: ${span.toFixed(2)}">
+              <button type="button" class="wm-seg" data-phase="${esc(p.id)}" aria-pressed="false" aria-label="${esc(`${p.title}, ${years(p)}`)}">
+                <span class="wm-fill" aria-hidden="true"></span>
+                <span class="wm-seg-title">${esc(p.title)}</span>
+              </button>
+              <div class="wm-phase-years" aria-hidden="true"><span>${esc(yearLabel(p.start))}</span>${last}</div>
+            </div>`;
+    });
     root.classList.add("wm");
     root.innerHTML = `
       <div class="wm-bar" role="group" aria-label="Career phases">
-        <button type="button" class="wm-play" aria-label="Play through phases">▶ Play</button>
-        <div class="wm-segs">
-          ${[all, ...phases]
-            .map(
-              (p) => `
-            <button type="button" class="wm-seg${p.id === "all" ? " wm-all" : ""}" data-phase="${esc(p.id)}" aria-pressed="false">
-              <span class="wm-fill" aria-hidden="true"></span>
-              <span class="wm-seg-title">${esc(p.title)}</span>
-              <span class="wm-seg-years">${esc(years(p))}</span>
-            </button>`
-            )
-            .join("")}
+        <div class="wm-ctrl">
+          <button type="button" class="wm-play" aria-label="Play through phases">▶ Play</button>
+          <button type="button" class="wm-seg wm-all" data-phase="all" aria-pressed="false" aria-label="${esc(`All phases, ${years(all)}`)}"><span class="wm-fill" aria-hidden="true"></span><span class="wm-seg-title">All</span></button>
+        </div>
+        <div class="wm-segs">${phaseSegs.join("")}
         </div>
       </div>
       <div class="wm-caption" aria-live="polite"></div>
@@ -243,7 +255,7 @@
       // No visible heading (the phase buttons already name the phase); screen readers still hear it.
       caption.innerHTML = `
         <span class="sr-only">${esc(heading)}, ${esc(years(ph))}.</span>
-        <p>${plural(c.projects, "project")} · ${plural(c.publications, "paper")} · ${plural(c.people, "collaborator")}${c.conferences ? ` · ${plural(c.conferences, "conference")}` : ""}</p>
+        <p>${plural(c.projects, "project")} · ${plural(c.publications, "paper")}${c.conferences ? ` · ${plural(c.conferences, "conference")}` : ""}</p>
         ${ph.summary ? `<p>${esc(ph.summary)}</p>` : ""}`;
     }
 
@@ -711,13 +723,14 @@
       state.playing ? pause() : play();
     });
 
-    root.querySelector(".wm-segs").addEventListener("click", (e) => {
+    root.querySelector(".wm-bar").addEventListener("click", (e) => {
       const seg = e.target.closest(".wm-seg");
       if (seg) setPhase(seg.dataset.phase);
     });
 
-    root.querySelector(".wm-segs").addEventListener("keydown", (e) => {
-      if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+    // Arrow keys step through All and the phases.
+    root.querySelector(".wm-bar").addEventListener("keydown", (e) => {
+      if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || !e.target.closest(".wm-seg")) return;
       const i = segs.findIndex((s) => s.dataset.phase === state.phase);
       const j = Math.max(0, Math.min(segs.length - 1, i + (e.key === "ArrowRight" ? 1 : -1)));
       setPhase(segs[j].dataset.phase);
