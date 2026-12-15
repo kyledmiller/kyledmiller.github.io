@@ -96,11 +96,11 @@
     // and collaborators' text (designed at 12 and 11 px; now larger, see textSizes).
     const current = { u: 1, mu: 1, tu: 1, sized: false };
     // Label sizes in px, matching work_map.css: rem-based, so they follow the reader's text size, and
-    // one step larger on a narrow map (phones), where 1 CSS px is physically small.
+    // collaborators one step larger on a narrow map (phones), where 1 CSS px is physically small.
     const NARROW_MAP = 500; // px
     function textSizes(narrow, f) {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      return { mine: (f * rem * (narrow ? 14 : 13)) / 16, collab: (f * rem * (narrow ? 13 : 12.5)) / 16 };
+      return { mine: (f * rem * 13) / 16, collab: (f * rem * (narrow ? 13 : 12.5)) / 16 };
     }
     // How much the browser enlarges page text beyond its CSS size. Phone browsers apply the phone's
     // text-size setting (Chrome's text scaling, Firefox's font inflation) to HTML text but not to SVG

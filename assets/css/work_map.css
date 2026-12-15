@@ -129,7 +129,7 @@ html.transition .wm-map-frame svg * { transition: none !important; }
 
 /* collaborator labels: faint, shown only on hover/selection and during playback */
 .wm-pt-label-collab { fill: var(--global-text-color-light); font-weight: 400; font-size: calc(0.78125rem * var(--ut, var(--u))); opacity: 0; transition: opacity 0.25s; } /* 12.5px */
-.wm-map.is-narrow .wm-pt-label { font-size: calc(0.875rem * var(--ut, var(--u))); } /* 14px */
+.wm-map.is-narrow .wm-pt-label { font-size: calc(0.8125rem * var(--ut, var(--u))); } /* 13px, as on wider maps */
 .wm-map.is-narrow .wm-pt-label-collab { font-size: calc(0.8125rem * var(--ut, var(--u))); } /* 13px */
 .wm-pt.show-label .wm-pt-label-collab { opacity: 0.85; }
 .wm-leader { stroke: var(--global-text-color-light); stroke-width: calc(0.75px * var(--u)); opacity: 0; transition: opacity 0.25s; pointer-events: none; }

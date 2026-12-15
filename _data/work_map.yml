@@ -111,7 +111,7 @@ institutions:
 
   - id: ups
     name: University of Puget Sound
-    short: U. of Puget Sound
+    short: Puget Sound
     location: Tacoma, WA, USA
     lat: 47.262
     lon: -122.482
@@ -119,7 +119,7 @@ institutions:
 
   - id: umn
     name: University of Minnesota
-    short: U. of Minnesota
+    short: UMN
     location: Minneapolis, MN, USA
     lat: 44.974
     lon: -93.228
@@ -127,7 +127,7 @@ institutions:
 
   - id: bsu
     name: Boise State University
-    short: Boise State U.
+    short: Boise State
     location: Boise, ID, USA
     lat: 43.603
     lon: -116.202
