@@ -17,8 +17,8 @@
   const LANE_GAP = 1;
   const LANE_PAD = 6; // above and below a row's bars, together
   const ROW_MIN = 14; // a one-lane row
-  const LABEL_H = 14; // narrow screens: the tag label sits above its bars
-  const NARROW = 480; // px; below this, labels go above the bars
+  const NARROW = 480; // px; below this (phones) the layout is compact: see layout()
+  const LINE_H = 12; // a line of a compact (11-px) topic label
   const HEAD = 28; // phase names + years
   const CAT_H = 18; // a category header ("METHODS")
   const CAT_GAP = 10; // above each category after the first
@@ -89,11 +89,6 @@
     const fig = document.createElement("figure");
     fig.className = "wm-tl";
     fig.innerHTML = `
-      <figcaption class="wm-legend">
-        <span><svg width="22" height="8" aria-hidden="true"><rect class="wm-tbar" x="1" y="2" width="20" height="${LANE_H}" rx="2"/></svg>A project, first to last year</span>
-        <span>Stacked bars: projects at the same time</span>
-        <span>Click a topic to filter the projects</span>
-      </figcaption>
       <div class="wm-tl-frame">
         <svg role="img" aria-labelledby="wm-tl-desc"><desc id="wm-tl-desc"></desc></svg>
         <div class="wm-tip" role="tooltip" hidden></div>
@@ -151,13 +146,60 @@
     const hover = { project: null, tag: null };
     let prevPhase = null;
     let laidOutAt = 0; // width of the last layout
+    let compact = false; // phones: see layout()
+    let layoutPhase = null; // the phase a compact layout was made for
 
+    // Topic names sit in a column on the left, bars to their right. On phones (compact) the column
+    // is at most 40% of the width, in smaller text, and a long name wraps onto two lines; and a
+    // single phase keeps only its own topics (and the groups and categories they're in).
     function layout() {
       const W = frame.clientWidth;
       if (!W) return false; // hidden tab: wait until shown
       laidOutAt = W;
-      const narrow = W < NARROW;
-      const labelW = narrow ? 0 : Math.min(W * 0.42, d3.max(tagText.nodes(), (n) => n.getComputedTextLength()) + 22);
+      compact = W < NARROW;
+      svg.classed("is-compact", compact);
+      const phase = latest?.phase;
+      layoutPhase = phase;
+      const fold = compact && phase && phase !== "all";
+      const inPhase = (r) => r.projects.some((p) => p.phase === phase);
+      rows.forEach((r) => (r.hidden = fold && r.kind === "tag" && !inPhase(r)));
+      rows.forEach((r, i) => {
+        if (r.kind === "tag") return;
+        // A header hides when every topic under it (up to the next header of its rank or higher) does.
+        let j = i + 1;
+        let any = false;
+        while (j < rows.length && (rows[j].kind === "tag" || (r.kind === "cat" && rows[j].kind === "group"))) {
+          if (rows[j].kind === "tag" && !rows[j].hidden) any = true;
+          j++;
+        }
+        r.hidden = fold && !any;
+      });
+
+      // Topic names: one line, or (compact, too long for the column) two, split at the space
+      // nearest the middle.
+      const maxCol = compact ? W * 0.4 : W * 0.42;
+      tagText.each(function (r) {
+        const text = d3.select(this);
+        text.selectAll("tspan").remove();
+        text.text(r.text);
+        r.lines = 1;
+        r.textW = this.getComputedTextLength();
+        if (compact && r.textW + 14 > maxCol && r.text.includes(" ")) {
+          const words = r.text.split(" ");
+          let best = 1;
+          let bestDiff = Infinity;
+          for (let i = 1; i < words.length; i++) {
+            const diff = Math.abs(words.slice(0, i).join(" ").length - words.slice(i).join(" ").length);
+            if (diff < bestDiff) [best, bestDiff] = [i, diff];
+          }
+          text.text(null);
+          text.append("tspan").text(words.slice(0, best).join(" "));
+          text.append("tspan").attr("dy", LINE_H).text(words.slice(best).join(" "));
+          r.lines = 2;
+          r.textW = d3.max(text.selectAll("tspan").nodes(), (t) => t.getComputedTextLength());
+        }
+      });
+      const labelW = Math.min(maxCol, d3.max(tagRows.filter((r) => !r.hidden), (r) => r.textW) + (compact ? 16 : 22));
       x0 = labelW;
       const left = x0 + 2;
       const colW = (W - 2 - left) / Math.max(1, YEARS.length);
@@ -170,9 +212,17 @@
 
       // Rows, top to bottom.
       let y = HEAD;
-      rows.forEach((r, i) => {
+      let firstCat = true;
+      rows.forEach((r) => {
+        if (r.hidden) {
+          r.top = y;
+          r.h = 0;
+          r.barTop = y;
+          return;
+        }
         if (r.kind === "cat") {
-          y += i ? CAT_GAP : 2; // room for the rule between categories
+          y += firstCat ? 2 : CAT_GAP; // room for the rule between categories
+          firstCat = false;
           r.top = y;
           r.h = CAT_H;
         } else if (r.kind === "group") {
@@ -180,25 +230,31 @@
           r.h = GROUP_H;
         } else {
           const lanesH = r.lanes * LANE_H + (r.lanes - 1) * LANE_GAP;
-          const inner = Math.max(ROW_MIN, lanesH + LANE_PAD);
           r.top = y;
-          r.h = (narrow ? LABEL_H : 0) + inner;
-          r.barTop = y + (narrow ? LABEL_H : 0) + (inner - lanesH) / 2;
+          r.h = Math.max(ROW_MIN, lanesH + LANE_PAD, r.lines * LINE_H + 2);
+          r.barTop = y + (r.h - lanesH) / 2;
         }
         y += r.h;
       });
       const H = y + 4;
       svg.attr("width", W).attr("height", H).attr("viewBox", `0 0 ${W} ${H}`);
 
+      rowG.style("display", (r) => (r.hidden ? "none" : null));
       rowText
         .attr("x", (r) => (r.kind === "tag" ? 10 : 0))
-        .attr("y", (r) => (r.kind === "cat" ? r.top + 14 : r.kind === "group" ? r.top + 11 : narrow ? r.top + 11 : r.top + (r.h + 8) / 2));
+        .attr("y", (r) =>
+          r.kind === "cat" ? r.top + 14 : r.kind === "group" ? r.top + 11 : r.lines === 2 ? r.top + r.h / 2 - 2 : r.top + (r.h + (compact ? 7 : 8)) / 2
+        );
+      tagText.selectAll("tspan").attr("x", 10);
       // Category sections: from the header to the last tag row, with a margin on either side.
       sections.forEach((c) => {
         const last = c.rows[c.rows.length - 1];
+        c.hidden = c.head.hidden;
         c.y0 = c.head.top - CAT_GAP / 2;
         c.y1 = last.top + last.h + CAT_GAP / 2;
       });
+      stripe.style("display", (c) => (c.hidden ? "none" : null));
+      rule.style("display", (c) => (c.hidden || c === sections.find((o) => !o.hidden) ? "none" : null)); // none above the first shown
       stripe.attr("x", 0).attr("width", W).attr("y", (c) => c.y0).attr("height", (c) => c.y1 - c.y0);
       rule.attr("x1", 0).attr("x2", W).attr("y1", (c) => c.y0).attr("y2", (c) => c.y0);
       rowG.select(".wm-tl-rowbg").attr("x", 0).attr("y", (r) => r.top).attr("width", W).attr("height", (r) => r.h);
@@ -228,7 +284,8 @@
         b.w = Math.max(3, x(b.e) - x(b.s) - 2); // a 1-px gap between back-to-back projects
         b.y = b.row.barTop + b.lane * (LANE_H + LANE_GAP);
       });
-      bar.attr("x", (b) => b.x).attr("y", (b) => b.y);
+      bar.attr("x", (b) => b.x).attr("y", (b) => b.y).style("display", (b) => (b.row.hidden ? "none" : null));
+      hit.style("display", (r) => (r.hidden ? "none" : null));
       hit.select("rect").attr("x", 0).attr("y", (r) => r.top).attr("width", W).attr("height", (r) => r.h);
       return true;
     }
@@ -426,6 +483,7 @@
       update(state) {
         latest = { phase: state.phase, project: state.project, institution: state.institution, tag: state.tag, playing: state.playing };
         if (!ready && layout()) ready = true; // just shown: lay out now, so this update can animate
+        else if (ready && compact && latest.phase !== layoutPhase) layout(); // phones: this phase's topics only
         return ready ? update(latest, !!state.instant) : 0;
       },
       // Called by work_map.js when a project card is hovered or focused (null when it leaves).

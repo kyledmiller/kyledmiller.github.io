@@ -92,7 +92,16 @@
         ctx.highlightProjects?.([]);
       }, 120);
     }
-    const current = { u: 1, sized: false }; // u = SVG units per screen pixel, kept up to date on resize
+    // u = SVG units per screen pixel, kept up to date on resize. mu / tu: the same, scaled to my labels'
+    // and collaborators' text (designed at 12 and 11 px; now larger, see textSizes).
+    const current = { u: 1, mu: 1, tu: 1, sized: false };
+    // Label sizes in px, matching work_map.css: rem-based, so they follow the reader's text size, and
+    // one step larger on a narrow map (phones), where 1 CSS px is physically small.
+    const NARROW_MAP = 500; // px
+    function textSizes(narrow) {
+      const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
+      return { mine: (rem * (narrow ? 15 : 14)) / 16, collab: (rem * (narrow ? 14 : 13)) / 16 };
+    }
     let prevPhase = null;
     let shownVenues = new Set(); // conference venues currently on the map
     // Conferences shown or not (legend toggle, remembered).
@@ -252,7 +261,7 @@
           if (fixed.length > 1) {
             const fx = d3.mean(fixed, (d) => geo[d.id][0]);
             const fy = d3.mean(fixed, (d) => geo[d.id][1]);
-            const gap = 1.15 * min;
+            const gap = Math.max(1.15 * min, 13.5 * current.mu); // room for their labels, one above the other
             [...fixed]
               .sort((a, b) => geo[a.id][1] - geo[b.id][1])
               .forEach((d, k) => (xy[d.id] = [fx, fy + (k - (fixed.length - 1) / 2) * gap]));
@@ -289,6 +298,11 @@
         current.sized = true;
         const u = 1 / k;
         svg.style("--u", u);
+        const narrow = svg.node().clientWidth < NARROW_MAP;
+        fig.classList.toggle("is-narrow", narrow);
+        const ts = textSizes(narrow);
+        current.mu = (u * ts.mine) / 12;
+        current.tu = (u * ts.collab) / 11;
         pt.select(".wm-hit").attr("r", 8 * u); // just past my dots (6px; collaborators 3px) so neighbours don't overlap
         pt.select(".wm-pt-mine").attr("r", 6 * u);
         pt.select(".wm-pt-collab").attr("r", 3 * u); // smaller than my places (6) so they recede
@@ -309,7 +323,7 @@
           .select(".wm-pt-label")
           .attr("text-anchor", (d) => (d.labelLeft ? "end" : "start"))
           .attr("x", (d) => (d.labelLeft ? -9 : 10) * u)
-          .attr("y", 4.5 * u);
+          .attr("y", 4.5 * current.mu);
         current.u = u;
         emphasize(); // re-place collaborator labels for the new size
         gLinks.selectAll("g").select(".wm-link").attr("d", (d) => curve(xy[d.from], xy[d.to]));
@@ -436,18 +450,21 @@
     function placeLabels(show, must) {
       const { pt, xy } = drawn;
       const u = current.u;
+      const mu = current.mu; // my labels' text, per px of their 12-px design
+      const tu = current.tu; // collaborators' text, per px of its 11-px design
       const s = latest || {};
       const visibleCollab = new Set(s.phase && s.phase !== "all" ? ctx.projectsIn(s.phase).flatMap((p) => p.collaborator_institutions) : []);
       const [, , vbW, vbH] = svg.attr("viewBox").split(" ").map(Number);
       const fixedBoxes = []; // my labels
       const fixedDots = []; // [x, y, r] of visible marks
       pt.each(function (d) {
-        if (d.mine) {
+        if (d.mine && d.shownAt !== 0) {
+          // (one of my places hidden in this phase takes no room: shownAt is its target opacity)
           const [x, y] = xy[d.id];
           fixedDots.push([x, y, 6 * u]);
           const w = this.querySelector(".wm-pt-label").getComputedTextLength();
           const x0 = d.labelLeft ? x - 9 * u - w : x + 10 * u;
-          fixedBoxes.push([x0, y - 7 * u, x0 + w, y + 6 * u]);
+          fixedBoxes.push([x0, y - 7 * mu, x0 + w, y + 6 * mu]);
         } else if (visibleCollab.has(d.id)) {
           fixedDots.push([...xy[d.id], 3 * u]);
         }
@@ -463,12 +480,12 @@
         let tx = lx;
         if (Math.abs(ux) > 0.35) {
           anchor = ux > 0 ? "start" : "end";
-          box = ux > 0 ? [lx, ly - 6 * u, lx + w, ly + 5 * u] : [lx - w, ly - 6 * u, lx, ly + 5 * u];
-          ty = ly + 4 * u;
+          box = ux > 0 ? [lx, ly - 6 * tu, lx + w, ly + 5 * tu] : [lx - w, ly - 6 * tu, lx, ly + 5 * tu];
+          ty = ly + 4 * tu;
         } else {
           anchor = "middle";
           box = uy < 0 ? [lx - w / 2, ly - h, lx + w / 2, ly] : [lx - w / 2, ly, lx + w / 2, ly + h];
-          ty = uy < 0 ? ly - 2 * u : ly + h - 2 * u;
+          ty = uy < 0 ? ly - 2 * tu : ly + h - 2 * tu;
           // Slide a label above/below a place near the map's edge back inside it.
           const shift = Math.max(0, 2 * u - (x + box[0])) - Math.max(0, x + box[2] - (vbW - 2 * u));
           box = [box[0] + shift, box[1], box[2] + shift, box[3]];
@@ -483,7 +500,7 @@
         };
       };
       const NEAR = [-45, -135, 45, 135]; // diagonals, after right/left/above/below
-      const FAR = [0, 180, -45, -135, 45, 135, -90, 90, -25, -155, 25, 155];
+      const FAR = [0, 180, -45, -135, 45, 135, -90, 90, -25, -155, 25, 155, -65, -115, 65, 115];
       const todo = pt.filter((d) => !d.mine && show.has(d.id)).nodes();
       const width = new Map(todo.map((n) => [n, n.querySelector(".wm-pt-label-collab").getComputedTextLength()]));
       const order = (d) => (must.has(d.id) ? 0 : 1);
@@ -507,17 +524,17 @@
         nodes.forEach((node) => {
           const d = node.__data__;
           const w = width.get(node);
-          const h = 11 * u;
+          const h = 11 * tu;
           const [x, y] = xy[d.id];
           const ownDot = dots.findIndex(([dx, dy]) => dx === x && dy === y);
           const saved = ownDot >= 0 ? dots.splice(ownDot, 1)[0] : null; // a label may touch its own dot
           const spots = [
-            { anchor: "start", dx: 8 * u, dy: 4 * u, box: [x + 8 * u, y - 6 * u, x + 8 * u + w, y + 5 * u] },
-            { anchor: "end", dx: -8 * u, dy: 4 * u, box: [x - 8 * u - w, y - 6 * u, x - 8 * u, y + 5 * u] },
+            { anchor: "start", dx: 8 * u, dy: 4 * tu, box: [x + 8 * u, y - 6 * tu, x + 8 * u + w, y + 5 * tu] },
+            { anchor: "end", dx: -8 * u, dy: 4 * tu, box: [x - 8 * u - w, y - 6 * tu, x - 8 * u, y + 5 * tu] },
             { anchor: "middle", dx: 0, dy: -9 * u, box: [x - w / 2, y - 9 * u - h, x + w / 2, y - 8 * u] },
-            { anchor: "middle", dx: 0, dy: 16 * u, box: [x - w / 2, y + 7 * u, x + w / 2, y + 7 * u + h] },
+            { anchor: "middle", dx: 0, dy: 7 * u + h - 2 * tu, box: [x - w / 2, y + 7 * u, x + w / 2, y + 7 * u + h] },
             ...NEAR.map((deg) => spotAt(x, y, w, h, deg, 8 * u, false)),
-            ...[24, 38, 54, 72].flatMap((r) => FAR.map((deg) => spotAt(x, y, w, h, deg, r * u, true))),
+            ...[24, 38, 54, 72, 92].flatMap((r) => FAR.map((deg) => spotAt(x, y, w, h, deg, r * u, true))),
           ];
           const abs = (l) => [x + l[0], y + l[1], x + l[2], y + l[3]];
           let spot = spots.find((sp) => !overlaps(sp.box) && (!sp.leader || lineClear(abs(sp.leader))));
@@ -774,6 +791,7 @@
       pt.each(function (d) {
         const node = d3.select(this);
         const to = target(d);
+        d.shownAt = to; // label placement leaves room only for places that show
         const from = +node.style("opacity");
         const appearing = seq && to > from;
         const slot = d.mine ? nodeAt[d.id] : null;

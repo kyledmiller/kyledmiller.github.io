@@ -79,7 +79,10 @@
 
 .wm-land { fill: var(--global-card-bg-color); stroke: var(--global-divider-color); stroke-width: calc(1px * var(--u)); }
 .wm-inset { fill: none; stroke: var(--global-divider-color); stroke-width: calc(1px * var(--u)); }
-.wm-inset-label { fill: var(--global-text-color-light); font-size: calc(11px * var(--u)); }
+/* Map text sizes are in rem (they follow the reader's text-size setting) times --u (a fixed size on
+   screen however the map is scaled); one step larger on a narrow map (.is-narrow, phones).
+   work_map_geo.js mirrors these sizes when it places labels: keep the two in step. */
+.wm-inset-label { fill: var(--global-text-color-light); font-size: calc(0.75rem * var(--u)); }
 
 
 .wm-link { fill: none; stroke: var(--global-text-color-light); stroke-width: calc(1.5px * var(--u)); stroke-opacity: 0.35; stroke-linecap: round; transition: stroke-opacity 0.2s, stroke 0.2s; }
@@ -97,7 +100,7 @@
 .wm-pt:focus-visible .wm-pt-mine, .wm-pt:focus-visible .wm-pt-collab { stroke: var(--global-text-color); stroke-opacity: 1; stroke-width: calc(3px * var(--u)); }
 .wm-pt-label {
   fill: var(--global-text-color);
-  font-size: calc(12px * var(--u));
+  font-size: calc(0.875rem * var(--u)); /* 14px */
   font-weight: 600;
   paint-order: stroke;
   stroke: var(--global-bg-color);
@@ -113,7 +116,9 @@ html.transition .wm-map-frame svg,
 html.transition .wm-map-frame svg * { transition: none !important; }
 
 /* collaborator labels: faint, shown only on hover/selection and during playback */
-.wm-pt-label-collab { fill: var(--global-text-color-light); font-weight: 400; font-size: calc(11px * var(--u)); opacity: 0; transition: opacity 0.25s; }
+.wm-pt-label-collab { fill: var(--global-text-color-light); font-weight: 400; font-size: calc(0.8125rem * var(--u)); opacity: 0; transition: opacity 0.25s; } /* 13px */
+.wm-map.is-narrow .wm-pt-label { font-size: calc(0.9375rem * var(--u)); } /* 15px */
+.wm-map.is-narrow .wm-pt-label-collab { font-size: calc(0.875rem * var(--u)); } /* 14px */
 .wm-pt.show-label .wm-pt-label-collab { opacity: 0.85; }
 .wm-leader { stroke: var(--global-text-color-light); stroke-width: calc(0.75px * var(--u)); opacity: 0; transition: opacity 0.25s; pointer-events: none; }
 .wm-pt.show-label.has-leader .wm-leader { opacity: 0.6; }
@@ -295,6 +300,7 @@ button.wm-tag:hover, button.wm-tag:focus-visible { border-color: var(--global-th
 .wm-tl-rule { stroke: var(--global-text-color); stroke-opacity: 0.15; stroke-width: 1px; }
 .wm-tl-tag { fill: var(--global-text-color); font-size: 12px; pointer-events: none; }
 .wm-tl-tag.is-hot { font-weight: 600; }
+.wm-tl-frame svg.is-compact .wm-tl-tag { font-size: 11px; } /* phones; work_map_topics.js wraps long names to fit */
 .wm-tl-rowbg { fill: var(--global-theme-color); opacity: 0; pointer-events: none; }
 .wm-tl-rowbg.is-hover { opacity: 0.05; }
 .wm-tl-rowbg.is-selected { opacity: 0.11; }
@@ -319,7 +325,6 @@ html.transition .wm-tl svg * { transition: none !important; }
 .wm-wg.is-empty text { opacity: 0.45; }
 .wm-we { fill: none; stroke: var(--global-text-color-light); stroke-opacity: 0.35; stroke-linecap: round; transition: stroke-opacity 0.2s, stroke 0.2s; }
 .wm-we.is-hot { stroke: var(--global-theme-color); stroke-opacity: 0.85; }
-.wm-legend .wm-we { stroke-width: 1.5px; stroke-opacity: 0.6; }
 .wm-we-hit { fill: none; stroke: transparent; stroke-width: 10px; }
 .wm-wn { cursor: pointer; outline: none; }
 .wm-wn-hit { fill: transparent; }
@@ -408,7 +413,7 @@ html.transition .wm-web svg * { transition: none !important; }
 .wm-conf-mark { fill: var(--global-card-bg-color); stroke: var(--global-conference-color); stroke-width: calc(1.5px * var(--u, 1)); stroke-linejoin: round; transition: fill 0.15s; }
 .wm-conf.is-hot .wm-conf-mark, .wm-conf.is-selected .wm-conf-mark, .wm-conf:focus-visible .wm-conf-mark { fill: var(--global-conference-color); }
 .wm-conf.is-hot, .wm-conf.is-selected, .wm-conf:focus-visible { opacity: 1 !important; } /* resting at 70%, full when picked out */
-.wm-conf-count { fill: var(--global-conference-color); font-size: calc(9px * var(--u)); font-weight: 600; pointer-events: none; }
+.wm-conf-count { fill: var(--global-conference-color); font-size: calc(0.6875rem * var(--u)); font-weight: 600; pointer-events: none; } /* 11px */
 .wm-trip {
   fill: none;
   stroke: var(--global-conference-color);

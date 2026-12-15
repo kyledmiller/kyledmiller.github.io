@@ -3,7 +3,8 @@
 // What it draws
 //   • Each tag is a dot, sized by how many projects use it, clustered with the rest of its group
 //     (a rounded box labelled with the group's name). Each category is a column, left to right:
-//     Methods → Materials → Applications; on narrow screens the columns stack as sections.
+//     Methods → Materials → Applications. Phones get two columns (Methods | Materials over
+//     Applications), or one, with tighter spacing, and a single phase folds up its empty groups.
 //   • A line joins two tags when a project uses both; thicker when several projects do.
 //   • Phases: a single phase shows only its own tags and links; "All" shows everything.
 //     During playback each project lights up its tags and draws the links between them,
@@ -80,11 +81,6 @@
     const fig = document.createElement("figure");
     fig.className = "wm-web";
     fig.innerHTML = `
-      <figcaption class="wm-legend">
-        <span><svg width="14" height="14" aria-hidden="true"><circle class="wm-wn-dot" cx="7" cy="7" r="5"/></svg>A topic, sized by projects</span>
-        <span><svg width="22" height="10" aria-hidden="true"><line class="wm-we" x1="1" y1="5" x2="21" y2="5"/></svg>Used together in a project</span>
-        <span>Boxes: topic groups</span>
-      </figcaption>
       <div class="wm-web-frame">
         <svg role="img" aria-labelledby="wm-web-desc"><desc id="wm-web-desc"></desc></svg>
         <div class="wm-tip" role="tooltip" hidden></div>
@@ -142,38 +138,45 @@
     let laidOutAt = 0;
     const hover = { project: null, tag: null, link: null };
     let prevPhase = null;
-    let stacked = false; // narrow screens: categories stacked instead of side by side
+    let ncols = 3; // 3: a column per category; 2: Methods | Materials over Applications; 1: stacked
+    let compact = false; // fewer columns than categories (phones): tighter, and a phase's empty groups fold up
+    let layoutPhase = null; // the phase a compact layout was made for
 
-    // Categories are columns, read left to right: Methods → Materials → Applications (stacked as
-    // sections on narrow screens), each as wide as its share of the topics. Inside a column, groups
-    // stack top to bottom; inside a group, tags sit in centred rows, ordered so tags linked to the
-    // columns on the right sit to the right (and vice versa), which keeps lines from crossing.
-    function layout() {
+    // Categories are columns, read left to right: Methods → Materials → Applications, each as wide
+    // as its share of the topics. Narrower screens use two columns (Methods, then Materials over
+    // Applications), or one. Inside a column, groups stack top to bottom; inside a group, tags sit
+    // in centred rows, ordered so tags linked to columns on the right sit to the right (and vice
+    // versa), which keeps lines from crossing. In a compact layout showing one phase, a group with
+    // none of that phase's topics shrinks to its name, and a category with none to its title.
+    function layout(force = false) {
       const W = frame.clientWidth;
       if (!W) return false; // hidden tab: wait until shown
-      if (ready && Math.abs(W - laidOutAt) < 8) return true; // small resize: keep the layout
+      if (ready && !force && Math.abs(W - laidOutAt) < 8) return true; // small resize: keep the layout
       laidOutAt = W;
       const CG = 14; // gap between columns
       const MIN_COL = 165;
-      const free = W - CG * (cats.length - 1);
-      stacked = free / cats.length < MIN_COL;
+      ncols = (W - CG * (cats.length - 1)) / cats.length >= MIN_COL ? cats.length : cats.length > 2 && (W - CG) / 2 >= MIN_COL ? 2 : 1;
+      compact = ncols < cats.length;
       const narrow = W < 520;
       svg.classed("is-narrow", narrow);
-      const CP = 8; // panel padding around its groups
-      const PAD = 8; // group box padding around its tags
-      const HEAD = 22; // room for the group's name
-      const HEAD_C = 30; // room for the category's name
-      const GG = 10; // gap between groups in a column
+      const CP = compact ? 6 : 8; // panel padding around its groups
+      const PAD = compact ? 6 : 8; // group box padding around its tags
+      const HEAD = compact ? 16 : 22; // room for the group's name
+      const HEAD_C = compact ? 26 : 30; // room for the category's name
+      const GG = compact ? 6 : 10; // gap between groups in a column
       const GAP_X = 8; // between tags in a row
-      const GAP_Y = 6; // between rows
+      const GAP_Y = compact ? 4 : 6; // between rows
+      const CAT_GAP = compact ? 10 : 16; // between categories sharing a column
 
-      // Column widths: a share of the width by number of tags, but none narrower than MIN_COL.
-      if (stacked) cats.forEach((c) => (c.w = W));
+      // Which column each category goes in, and the columns' widths: with a column each, a share of
+      // the width by number of tags (none narrower than MIN_COL); otherwise equal.
+      cats.forEach((c, i) => (c.col = ncols === cats.length ? i : ncols === 2 ? Math.min(i, 1) : 0));
+      if (ncols < cats.length) cats.forEach((c) => (c.w = (W - CG * (ncols - 1)) / ncols));
       else {
         const counts = cats.map((c) => d3.sum(c.groups, (g) => g.nodes.length));
         let fixed = new Set();
         for (let k = 0; k < cats.length; k++) {
-          const left = free - fixed.size * MIN_COL;
+          const left = W - CG * (cats.length - 1) - fixed.size * MIN_COL;
           const total = d3.sum(counts.filter((_, i) => !fixed.has(i)));
           cats.forEach((c, i) => (c.w = fixed.has(i) ? MIN_COL : (left * counts[i]) / total));
           const short = cats.findIndex((c, i) => !fixed.has(i) && c.w < MIN_COL);
@@ -181,6 +184,11 @@
           fixed.add(short);
         }
       }
+
+      // Topics this layout makes room for: all of them, except in a compact layout of one phase.
+      const phase = latest?.phase;
+      layoutPhase = phase;
+      const shows = (n) => !compact || !phase || phase === "all" || n.projects.some((p) => p.phase === phase);
 
       // Labels: long ones wrap onto two lines (split at the space nearest the middle) when that lets
       // two tags share a row.
@@ -210,25 +218,44 @@
       });
 
       // Place the columns, then each group's tags in rows, then stack the groups.
-      let y = 0;
+      const colX = [];
+      const colY = [];
       let x = 0;
       cats.forEach((c) => {
-        c.x0 = stacked ? 0 : x;
+        if (colX[c.col] != null) return;
+        colX[c.col] = x;
+        colY[c.col] = 0;
+        x += c.w + CG;
+      });
+      const colOf = (g) => cats[g.ci].col;
+      cats.forEach((c) => {
+        c.x0 = colX[c.col];
         c.x1 = c.x0 + c.w;
-        x = c.x1 + CG;
-        c.y0 = stacked ? y : 0;
+        c.y0 = colY[c.col];
+        c.headY = c.y0 + (compact ? 17 : 19);
         let cy = c.y0 + HEAD_C;
         const mid = (c.x0 + c.x1) / 2;
         const inner = c.w - 2 * CP - 2 * PAD;
+        const anyShown = c.groups.some((g) => g.nodes.some(shows));
         c.groups.forEach((g) => {
+          const shown = g.nodes.filter(shows);
+          g.hidden = !anyShown; // a category with nothing: just its title
+          g.textY = cy + (compact ? 12 : 14);
+          // Topics left out of this layout wait, unseen, at the middle of their group's name.
+          g.nodes.filter((n) => !shows(n)).forEach((n) => Object.assign(n, { x: mid, y: cy + HEAD / 2 }));
+          if (!shown.length) {
+            Object.assign(g, { x0: c.x0 + CP, x1: c.x1 - CP, y0: cy, y1: anyShown ? cy + HEAD : cy });
+            if (anyShown) cy = g.y1 + GG;
+            return;
+          }
           const lean = (n) => {
             const away = links
               .filter((l) => l.source === n || l.target === n)
-              .map((l) => (l.source === n ? l.target : l.source).group.ci - g.ci)
+              .map((l) => colOf((l.source === n ? l.target : l.source).group) - colOf(g))
               .filter((d) => d !== 0);
-            return stacked || !away.length ? 0 : d3.mean(away);
+            return ncols === 1 || !away.length ? 0 : d3.mean(away);
           };
-          const order = g.nodes.map((n, i) => ({ n, i, lean: lean(n) })).sort((a, b) => a.lean - b.lean || a.i - b.i);
+          const order = shown.map((n, i) => ({ n, i, lean: lean(n) })).sort((a, b) => a.lean - b.lean || a.i - b.i);
           const rows = [[]];
           let used = 0;
           order.forEach(({ n }) => {
@@ -256,18 +283,23 @@
           Object.assign(g, { x0: c.x0 + CP, x1: c.x1 - CP, y0: cy, y1: ry - GAP_Y + PAD / 2 });
           cy = g.y1 + GG;
         });
-        c.y1 = cy - GG + CP;
-        y = c.y1 + 16;
+        c.y1 = anyShown ? cy - GG + CP : c.y0 + HEAD_C - 4;
+        colY[c.col] = c.y1 + CAT_GAP;
       });
-      if (!stacked) {
+      if (ncols > 1) {
+        // Equal-height columns: the last category in each column reaches down to the tallest.
         const tallest = d3.max(cats, (c) => c.y1);
-        cats.forEach((c) => (c.y1 = tallest)); // equal-height columns
+        colX.forEach((_, col) => {
+          const last = cats.filter((c) => c.col === col).pop();
+          if (last) last.y1 = tallest;
+        });
       }
 
       cat.select("rect").attr("x", (c) => c.x0).attr("y", (c) => c.y0).attr("width", (c) => c.x1 - c.x0).attr("height", (c) => c.y1 - c.y0);
-      cat.select("text").attr("x", (c) => c.x0 + CP + 2).attr("y", (c) => c.y0 + 19);
+      cat.select("text").attr("x", (c) => c.x0 + CP + 2).attr("y", (c) => c.headY);
+      hull.style("display", (g) => (g.hidden ? "none" : null));
       hull.select("rect").attr("x", (g) => g.x0).attr("y", (g) => g.y0).attr("width", (g) => g.x1 - g.x0).attr("height", (g) => g.y1 - g.y0);
-      hull.select("text").attr("x", (g) => g.x0 + 8).attr("y", (g) => g.y0 + 14);
+      hull.select("text").attr("x", (g) => g.x0 + 8).attr("y", (g) => g.textY);
 
       node.attr("transform", (n) => `translate(${n.x},${n.y})`);
       link.selectAll("path").attr("d", (l) => curve(l.source, l.target));
@@ -283,9 +315,9 @@
       const mx = (a.x + b.x) / 2;
       const my = (a.y + b.y) / 2;
       const ci = a.group.ci;
-      if (!stacked && a.group !== b.group && b.group.ci === ci) {
+      if (ncols > 1 && a.group !== b.group && cats[b.group.ci].col === cats[ci].col) {
         const c = cats[ci];
-        const cx = ci === cats.length - 1 && ci > 0 ? c.x1 + 4 : c.x0 - 4;
+        const cx = c.col === ncols - 1 ? c.x1 + 4 : c.x0 - 4;
         return `M${a.x},${a.y} Q${cx},${my} ${b.x},${b.y}`;
       }
       return `M${a.x},${a.y} Q${mx - (b.y - a.y) * 0.12},${my + (b.x - a.x) * 0.12} ${b.x},${b.y}`;
@@ -418,6 +450,7 @@
     // ---------------------------------------------------------------- update
 
     function update(state, instant = false) {
+      if (compact && state.phase !== layoutPhase) layout(true); // room for this phase's topics only
       const cur = state.phase === "all" ? Infinity : phaseIdx(state.phase);
       const status = (ph) => (state.phase === "all" || ph === state.phase ? "current" : phaseIdx(ph) < cur ? "past" : "future");
       const best = (ps) => {
