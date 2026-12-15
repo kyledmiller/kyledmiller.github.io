@@ -245,7 +245,8 @@ sass:
 # -----------------------------------------------------------------------------
 
 jekyll-minifier:
-  exclude: ["robots.txt"]
+  # work_map.css: the CSS minifier breaks calc(... var(--x)) (it rewrites "--x" as "- - x"), which the map uses for its text and line sizes.
+  exclude: ["robots.txt", "assets/css/work_map.css"]
   uglifier_args:
     harmony: true
 
