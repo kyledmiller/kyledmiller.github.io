@@ -13,12 +13,16 @@
 (function () {
   "use strict";
 
-  const LANE_H = 4; // bar thickness
-  const LANE_GAP = 2;
-  const ROW_MIN = 18; // a one-lane row
+  const LANE_H = 3; // bar thickness
+  const LANE_GAP = 1;
+  const LANE_PAD = 6; // above and below a row's bars, together
+  const ROW_MIN = 14; // a one-lane row
   const LABEL_H = 14; // narrow screens: the tag label sits above its bars
   const NARROW = 480; // px; below this, labels go above the bars
-  const HEAD = 34; // phase names + years
+  const HEAD = 28; // phase names + years
+  const CAT_H = 18; // a category header ("METHODS")
+  const CAT_GAP = 10; // above each category after the first
+  const GROUP_H = 14; // a group header ("Machine learning")
   const GROW = 600; // one project's bars drawing in
   const STAGGER = 220; // between projects during playback
   const FADE = 400;
@@ -31,8 +35,14 @@
     const dur = ctx.reduceMotion ? 0 : FADE;
     const thisYear = new Date().getFullYear();
     const endYear = (v) => (v === "present" ? thisYear : v);
-    const Y0 = Math.min(...phases.map((p) => p.start));
-    const Y1 = Math.max(thisYear, ...data.projects.filter((p) => p.end != null).map((p) => endYear(p.end))) + 1;
+    // Only years some project touches get a column; the axis skips the rest (e.g. a year between
+    // undergrad and grad school with no project). Each column is one year wide.
+    const YEARS = [...new Set(data.projects.filter((p) => p.start != null).flatMap((p) => d3.range(p.start, endYear(p.end ?? p.start) + 1)))].sort((a, b) => a - b);
+    // Columns before year y (fractions within a shown year count too): a skipped year has no width.
+    const colOf = (y) => {
+      const f = Math.floor(y);
+      return YEARS.filter((v) => v < f).length + (YEARS.includes(f) ? y - f : 0);
+    };
     const phaseIdx = (id) => phases.findIndex((p) => p.id === id);
 
     // Rows: category header, group header, tag rows. Bars: one per (tag, project), packed into lanes.
@@ -149,21 +159,28 @@
       const narrow = W < NARROW;
       const labelW = narrow ? 0 : Math.min(W * 0.42, d3.max(tagText.nodes(), (n) => n.getComputedTextLength()) + 22);
       x0 = labelW;
-      x = d3.scaleLinear([Y0, Y1], [x0 + 2, W - 2]);
+      const left = x0 + 2;
+      const colW = (W - 2 - left) / Math.max(1, YEARS.length);
+      x = (y) => left + colW * colOf(y); // year → px
+      x.invert = (px) => {
+        const c = (px - left) / colW;
+        const i = Math.max(0, Math.min(YEARS.length - 1, Math.floor(c)));
+        return YEARS[i] + Math.max(0, Math.min(1, c - i)); // px → year (within its column)
+      };
 
       // Rows, top to bottom.
       let y = HEAD;
       rows.forEach((r, i) => {
         if (r.kind === "cat") {
-          y += i ? 18 : 2; // room for the rule between categories
+          y += i ? CAT_GAP : 2; // room for the rule between categories
           r.top = y;
-          r.h = 24;
+          r.h = CAT_H;
         } else if (r.kind === "group") {
           r.top = y;
-          r.h = 18;
+          r.h = GROUP_H;
         } else {
           const lanesH = r.lanes * LANE_H + (r.lanes - 1) * LANE_GAP;
-          const inner = Math.max(ROW_MIN, lanesH + 10);
+          const inner = Math.max(ROW_MIN, lanesH + LANE_PAD);
           r.top = y;
           r.h = (narrow ? LABEL_H : 0) + inner;
           r.barTop = y + (narrow ? LABEL_H : 0) + (inner - lanesH) / 2;
@@ -175,12 +192,12 @@
 
       rowText
         .attr("x", (r) => (r.kind === "tag" ? 10 : 0))
-        .attr("y", (r) => (r.kind === "cat" ? r.top + 16 : r.kind === "group" ? r.top + 13 : narrow ? r.top + 11 : r.top + (r.h + 8) / 2));
+        .attr("y", (r) => (r.kind === "cat" ? r.top + 14 : r.kind === "group" ? r.top + 11 : narrow ? r.top + 11 : r.top + (r.h + 8) / 2));
       // Category sections: from the header to the last tag row, with a margin on either side.
       sections.forEach((c) => {
         const last = c.rows[c.rows.length - 1];
-        c.y0 = c.head.top - 8;
-        c.y1 = last.top + last.h + 8;
+        c.y0 = c.head.top - CAT_GAP / 2;
+        c.y1 = last.top + last.h + CAT_GAP / 2;
       });
       stripe.attr("x", 0).attr("width", W).attr("y", (c) => c.y0).attr("height", (c) => c.y1 - c.y0);
       rule.attr("x1", 0).attr("x2", W).attr("y1", (c) => c.y0).attr("y2", (c) => c.y0);
@@ -194,9 +211,8 @@
       });
 
       // Year labels, as dense as fits, centred on their year.
-      const pxPerYear = x(Y0 + 1) - x(Y0);
-      const step = [1, 2, 4, 5, 10].find((k) => k * pxPerYear >= 34) || 10;
-      const ticks = d3.range(Y0, Y1).filter((yr) => (yr - Y0) % step === 0);
+      const step = [1, 2, 4, 5, 10].find((k) => k * colW >= 34) || 10;
+      const ticks = YEARS.filter((yr, i) => i % step === 0);
       gHead
         .selectAll("text.wm-tl-year")
         .data(ticks)
@@ -204,7 +220,7 @@
         .attr("class", "wm-tl-year")
         .attr("text-anchor", "middle")
         .attr("x", (yr) => x(yr + 0.5))
-        .attr("y", 27)
+        .attr("y", 23)
         .text((yr) => yr);
 
       bars.forEach((b) => {

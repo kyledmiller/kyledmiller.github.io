@@ -343,12 +343,14 @@
       .on("pointerenter focus", (e, n) => {
         hover.tag = n.tag;
         emphasize();
+        ctx.highlightProjects?.(n.projects.map((p) => p.id)); // its cards, papers and positions
         showTip(e.currentTarget, nodeTip(n));
       })
       .on("pointerleave blur", () => {
         hover.tag = null;
         hideTip();
         emphasize();
+        ctx.highlightProjects?.([]);
       })
       .on("click", (e, n) => {
         e.stopPropagation();
@@ -366,12 +368,14 @@
       .on("pointerenter", (e, l) => {
         hover.link = l.key;
         emphasize();
+        ctx.highlightProjects?.(l.projects.map((p) => p.id)); // the projects that pair these two topics
         showTip(e.currentTarget, linkTip(l), e);
       })
       .on("pointerleave", () => {
         hover.link = null;
         hideTip();
         emphasize();
+        ctx.highlightProjects?.([]);
       })
       .on("click", (e, l) => {
         e.stopPropagation();

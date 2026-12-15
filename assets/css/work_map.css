@@ -85,7 +85,7 @@
 .wm-link { fill: none; stroke: var(--global-text-color-light); stroke-width: calc(1.5px * var(--u)); stroke-opacity: 0.35; stroke-linecap: round; transition: stroke-opacity 0.2s, stroke 0.2s; }
 .wm-link.is-dense { stroke: var(--global-text-color); stroke-opacity: 0.9; stroke-width: calc(2px * var(--u)); }
 .wm-legend .wm-link { stroke-opacity: 0.6; }
-.wm-link-hit { fill: none; stroke: transparent; stroke-width: calc(8px * var(--u)); }
+.wm-link-hit { fill: none; stroke: transparent; stroke-width: calc(8px * var(--u)); cursor: pointer; }
 
 .wm-pt { cursor: pointer; outline: none; }
 .wm-hit { fill: transparent; }
@@ -149,7 +149,7 @@ button.wm-link:hover, button.wm-link:focus-visible { color: var(--global-theme-c
   .wm-seg-title { white-space: normal; font-size: 0.82rem; }
 }
 
-.wm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); gap: 0.6rem; list-style: none; padding: 0; margin: 0; }
+.wm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); gap: 0.5rem; /* 13rem: the widest tag chips still fit */ list-style: none; padding: 0; margin: 0; }
 
 .wm-card {
   display: flex;
@@ -162,15 +162,33 @@ button.wm-link:hover, button.wm-link:focus-visible { color: var(--global-theme-c
   border-radius: 8px;
   background: var(--global-card-bg-color);
   color: var(--global-text-color);
-  padding: 0.6rem 0.7rem;
+  padding: 0.45rem 0.6rem;
   cursor: pointer;
   transition: border-color 0.15s, transform 0.15s, opacity 0.3s;
 }
 .wm-card:hover { border-color: var(--global-theme-color); }
+/* A card's tags stay out of the way: they drop down from its bottom edge on hover or keyboard
+   focus, over the cards below (the grid doesn't move). */
+.wm-card { position: relative; }
+.wm-card .wm-card-tags {
+  display: none;
+  position: absolute; top: calc(100% - 4px); left: -1px; right: -1px;
+  z-index: 5;
+  margin: 0;
+  padding: 0.35rem 0.6rem 0.5rem;
+  background: var(--global-card-bg-color);
+  border: 1px solid var(--global-theme-color);
+  border-top: 0;
+  border-radius: 0 0 8px 8px;
+  box-shadow: 0 6px 12px rgba(0, 0, 0, 0.12);
+}
+.wm-card:hover .wm-card-tags, .wm-card:focus-visible .wm-card-tags { display: flex; }
+.wm-card:hover, .wm-card:focus-visible { z-index: 5; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 /* a hovered paper's projects */
 .wm-card.is-hot { border-color: var(--global-theme-color); background: color-mix(in srgb, var(--global-theme-color) 8%, var(--global-card-bg-color)); }
 .wm-card[aria-current="true"] { border-color: var(--global-theme-color); box-shadow: inset 0 0 0 1px var(--global-theme-color); }
-.wm-card-title { display: block; font-weight: 600; font-size: 0.92rem; line-height: 1.3; }
+/* at most two lines; the full title shows on hover */
+.wm-card-title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; font-weight: 600; font-size: 0.88rem; line-height: 1.3; }
 .wm-card-meta { display: block; font-size: 0.78rem; color: var(--global-text-color-light); margin-top: 0.2rem; }
 
 .wm-tags { display: flex; flex-wrap: wrap; gap: 0.25rem; margin-top: 0.4rem; }
@@ -235,7 +253,8 @@ button.wm-tag:hover, button.wm-tag:focus-visible { border-color: var(--global-th
 .wm-muted { color: var(--global-text-color-light); font-size: 0.82rem; }
 .wm-back { border: 0; background: none; color: var(--global-theme-color); padding: 0; font-size: 0.82rem; cursor: pointer; margin-bottom: 0.4rem; }
 
-.wm-pos { display: flex; gap: 0.6rem; align-items: flex-start; }
+.wm-pos { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0 -0.4rem; padding: 0.15rem 0.4rem; border-radius: 4px; transition: background-color 0.15s; }
+.wm-pos.is-hot { background: color-mix(in srgb, var(--global-theme-color) 12%, transparent); } /* a hovered project's position */
 .wm-pos img { width: 1.8rem; height: 1.8rem; object-fit: contain; flex: 0 0 auto; margin-top: 0.1rem; }
 
 .wm-pub { display: flex; gap: 0.6rem; align-items: flex-start; }

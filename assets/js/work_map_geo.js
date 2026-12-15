@@ -799,7 +799,13 @@
         .append("path")
         .attr("class", "wm-link-hit")
         .on("pointerenter", (e, d) => hoverOn(e.currentTarget, linkTip(d), "link", d.key))
-        .on("pointerleave", hoverOff);
+        .on("pointerleave", hoverOff)
+        .on("click", (e, d) => {
+          // Select the line's project; a line shared by several projects steps through them.
+          e.stopPropagation();
+          const ids = [...d.projects];
+          ctx.selectProject(ids[(ids.indexOf(latest?.project) + 1) % ids.length]);
+        });
       const all = entering.merge(links);
       // select() (unlike selectAll) passes each group's fresh datum down to its paths.
       all.select(".wm-link").attr("d", (d) => curve(xy[d.from], xy[d.to]));

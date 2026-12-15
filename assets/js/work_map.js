@@ -133,7 +133,8 @@
       selectProject: (id) => setProject(id),
       selectInstitution: (id) => setInstitution(id),
       selectConference: (id) => setConference(id),
-      // A view's own hover (a map place, line or conference): light up those projects' cards and papers.
+      // A view's own hover (a map place, line or conference, a topic or topic link): light up those
+      // projects' cards, papers and positions.
       highlightProjects: (ids) => highlight(ids, ids, ids),
       selectTag: (tag) => setTag(tag),
       clearSelection: () => clearSelection(),
@@ -274,14 +275,15 @@
       const list = projectsIn(state.phase).filter((p) => !state.tag || p.tags.includes(state.tag));
       cards.innerHTML = list
         .map((p) => {
-          const where = p.position ? inst[pos[p.position].institution]?.name : p.institution ? inst[p.institution]?.name : "Independent";
+          // Short institution names keep the card compact (the detail panel has the full one).
+          const home = inst[p.position ? pos[p.position].institution : p.institution];
+          const where = home ? home.short || home.name : "Independent";
           return `
           <li>
             <button type="button" class="wm-card" data-project="${esc(p.id)}" aria-current="${p.id === state.project}">
-              <span class="wm-card-title">${esc(p.title)}</span>
+              <span class="wm-card-title" title="${esc(p.title)}">${esc(p.title)}</span>
               <span class="wm-card-meta">${esc(where)} · ${esc(years(p))}</span>
-              <span class="wm-tags">${p.tags
-                .slice(0, 4)
+              <span class="wm-tags wm-card-tags">${p.tags
                 .map((t) => `<span class="wm-tag" title="${esc(tagCategory[t])}">${esc(t)}</span>`)
                 .join("")}</span>
             </button>
@@ -728,6 +730,9 @@
     let hovered = "";
     function highlight(ids, cardIds, pubIds) {
       cards.querySelectorAll(".wm-card").forEach((c) => c.classList.toggle("is-hot", cardIds.includes(c.dataset.project)));
+      // The positions those projects came from, in the side panel.
+      const held = new Set(ids.map((id) => projById[id]?.position).filter(Boolean));
+      detail.querySelectorAll("li.wm-pos[data-position]").forEach((li) => li.classList.toggle("is-hot", held.has(li.dataset.position)));
       pubsCard.querySelectorAll("li[data-projects]").forEach((li) =>
         li.classList.toggle("is-hot", li.dataset.projects.split(" ").some((id) => pubIds.includes(id)))
       );

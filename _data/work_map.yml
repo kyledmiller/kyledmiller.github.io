@@ -308,7 +308,7 @@ institutions:
 # phase are the span of its positions.
 phases:
   - id: undergrad
-    title: Undergrad & REUs
+    title: Undergrad
     positions: [ups-bs, umn-reu, bsu-reu]
 
   - id: grad

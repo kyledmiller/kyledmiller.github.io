@@ -6,7 +6,8 @@ layout: default
   <header class="post-header{% if page.header_image %} has-image{% endif %}">
     <div class="post-header-text">
       <h1 class="post-title">{{ page.title }}</h1>
-      <p class="post-description">{{ page.description }}</p>
+      {% comment %} hide_description: true keeps the description in the meta tags (search results, link previews) but off the page. {% endcomment %}
+      {% if page.description and page.hide_description != true %}<p class="post-description">{{ page.description }}</p>{% endif %}
     </div>
     {% if page.header_image %}
       <!-- Optional small picture at the top right: header_image (in assets/img/), header_image_alt.
