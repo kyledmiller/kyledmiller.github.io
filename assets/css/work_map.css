@@ -54,9 +54,10 @@
 .wm-seg[aria-pressed="true"] .wm-seg-title { color: var(--global-theme-color); }
 .wm-seg:focus-visible { z-index: 2; }
 .wm-seg > span:not(.wm-fill) { position: relative; z-index: 1; } /* text above the fill */
-/* Years under the bar: each phase's start at its left edge (where it meets the one before), and
-   the last phase's end at the right. */
+/* Years under the bar: the first phase's start at the left end, the last one's end at the right,
+   and each other start centred under its join with the phase before. */
 .wm-phase-years { display: flex; justify-content: space-between; gap: 0.25rem; padding-top: 0.15rem; font-size: 0.7rem; line-height: 1; color: var(--global-text-color-light); font-variant-numeric: tabular-nums; }
+.wm-phase + .wm-phase .wm-phase-years > :first-child { transform: translateX(-50%); } /* centred under the join; the two ends stay inside the bar */
 
 /* progress fill while playing: a teal tint with a solid bar along the bottom, behind the text */
 .wm-fill {
@@ -78,7 +79,7 @@
 
 /* ---- map ---------------------------------------------------------------- */
 /* --u = SVG units per screen pixel (set by work_map_geo.js), so strokes and text keep a fixed size. */
-.wm-map { --u: 1; margin: 0 0 0.9rem; }
+.wm-map { --u: 1; margin: 0 0 0.9rem; position: relative; }
 .wm-legend { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; font-size: 0.78rem; color: var(--global-text-color-light); margin-bottom: 0.35rem; }
 .wm-legend span { display: inline-flex; align-items: center; gap: 0.35rem; white-space: nowrap; }
 .wm-legend svg { overflow: visible; }
@@ -90,7 +91,7 @@
 /* Map text sizes are in rem (they follow the reader's text-size setting) times --u (a fixed size on
    screen however the map is scaled); one step larger on a narrow map (.is-narrow, phones).
    work_map_geo.js mirrors these sizes when it places labels: keep the two in step. */
-.wm-inset-label { fill: var(--global-text-color-light); font-size: calc(0.75rem * var(--u)); }
+.wm-inset-label { fill: var(--global-text-color-light); font-size: calc(0.75rem * var(--ut, var(--u))); }
 
 
 .wm-link { fill: none; stroke: var(--global-text-color-light); stroke-width: calc(1.5px * var(--u)); stroke-opacity: 0.35; stroke-linecap: round; transition: stroke-opacity 0.2s, stroke 0.2s; }
@@ -106,13 +107,16 @@
 .wm-pt:hover .wm-pt-collab { stroke-opacity: 1; }
 .wm-pt.is-selected .wm-pt-mine, .wm-pt.is-selected .wm-pt-collab,
 .wm-pt:focus-visible .wm-pt-mine, .wm-pt:focus-visible .wm-pt-collab { stroke: var(--global-text-color); stroke-opacity: 1; stroke-width: calc(3px * var(--u)); }
+/* Measures the browser's text enlargement (work_map_geo.js textInflation); never seen. */
+.wm-probe { position: absolute; left: 0; top: 0; width: 100%; height: 0; overflow: hidden; visibility: hidden; pointer-events: none; }
+.wm-probe span, .wm-probe text { font-size: 16px; font-weight: 400; white-space: nowrap; }
 .wm-pt-label {
   fill: var(--global-text-color);
-  font-size: calc(0.875rem * var(--u)); /* 14px */
+  font-size: calc(0.8125rem * var(--ut, var(--u))); /* 13px, a step above the map's other text (12px); --ut: see work_map_geo.js textInflation */
   font-weight: 600;
   paint-order: stroke;
   stroke: var(--global-bg-color);
-  stroke-width: calc(3px * var(--u));
+  stroke-width: calc(3px * var(--ut, var(--u)));
   stroke-linejoin: round;
   pointer-events: none;
 }
@@ -124,9 +128,9 @@ html.transition .wm-map-frame svg,
 html.transition .wm-map-frame svg * { transition: none !important; }
 
 /* collaborator labels: faint, shown only on hover/selection and during playback */
-.wm-pt-label-collab { fill: var(--global-text-color-light); font-weight: 400; font-size: calc(0.8125rem * var(--u)); opacity: 0; transition: opacity 0.25s; } /* 13px */
-.wm-map.is-narrow .wm-pt-label { font-size: calc(0.9375rem * var(--u)); } /* 15px */
-.wm-map.is-narrow .wm-pt-label-collab { font-size: calc(0.875rem * var(--u)); } /* 14px */
+.wm-pt-label-collab { fill: var(--global-text-color-light); font-weight: 400; font-size: calc(0.78125rem * var(--ut, var(--u))); opacity: 0; transition: opacity 0.25s; } /* 12.5px */
+.wm-map.is-narrow .wm-pt-label { font-size: calc(0.875rem * var(--ut, var(--u))); } /* 14px */
+.wm-map.is-narrow .wm-pt-label-collab { font-size: calc(0.8125rem * var(--ut, var(--u))); } /* 13px */
 .wm-pt.show-label .wm-pt-label-collab { opacity: 0.85; }
 .wm-leader { stroke: var(--global-text-color-light); stroke-width: calc(0.75px * var(--u)); opacity: 0; transition: opacity 0.25s; pointer-events: none; }
 .wm-pt.show-label.has-leader .wm-leader { opacity: 0.6; }
@@ -456,7 +460,7 @@ html.transition .wm-web svg * { transition: none !important; }
 .wm-conf-mark { fill: var(--global-card-bg-color); stroke: var(--global-conference-color); stroke-width: calc(1.5px * var(--u, 1)); stroke-linejoin: round; transition: fill 0.15s; }
 .wm-conf.is-hot .wm-conf-mark, .wm-conf.is-selected .wm-conf-mark, .wm-conf:focus-visible .wm-conf-mark { fill: var(--global-conference-color); }
 .wm-conf.is-hot, .wm-conf.is-selected, .wm-conf:focus-visible { opacity: 1 !important; } /* resting at 70%, full when picked out */
-.wm-conf-count { fill: var(--global-conference-color); font-size: calc(0.6875rem * var(--u)); font-weight: 600; pointer-events: none; } /* 11px */
+.wm-conf-count { fill: var(--global-conference-color); font-size: calc(0.6875rem * var(--ut, var(--u))); font-weight: 600; pointer-events: none; } /* 11px */
 .wm-trip {
   fill: none;
   stroke: var(--global-conference-color);

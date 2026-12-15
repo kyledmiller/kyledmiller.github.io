@@ -98,9 +98,39 @@
     // Label sizes in px, matching work_map.css: rem-based, so they follow the reader's text size, and
     // one step larger on a narrow map (phones), where 1 CSS px is physically small.
     const NARROW_MAP = 500; // px
-    function textSizes(narrow) {
+    function textSizes(narrow, f) {
       const rem = parseFloat(getComputedStyle(document.documentElement).fontSize) || 16;
-      return { mine: (rem * (narrow ? 15 : 14)) / 16, collab: (rem * (narrow ? 14 : 13)) / 16 };
+      return { mine: (f * rem * (narrow ? 14 : 13)) / 16, collab: (f * rem * (narrow ? 13 : 12.5)) / 16 };
+    }
+    // How much the browser enlarges page text beyond its CSS size. Phone browsers apply the phone's
+    // text-size setting (Chrome's text scaling, Firefox's font inflation) to HTML text but not to SVG
+    // text, so the map labels would stay small while everything around them grows. Two measures,
+    // the larger wins: the same word at the same CSS size as HTML and as (unscaled) SVG text, for
+    // enlargement the browser folds into the computed font size; and nearby visible HTML text's
+    // laid-out width against what its computed font size gives, for enlargement applied at layout.
+    const canvas2d = document.createElement("canvas").getContext("2d");
+    const probe = document.createElement("div");
+    probe.className = "wm-probe";
+    probe.setAttribute("aria-hidden", "true");
+    probe.innerHTML = `<span>Hamburgefonstiv</span><svg width="1" height="1"><text>Hamburgefonstiv</text></svg>`;
+    fig.appendChild(probe);
+    function textInflation() {
+      const html = probe.querySelector("span").getBoundingClientRect().width;
+      const svgW = probe.querySelector("text").getComputedTextLength();
+      let f = svgW > 20 ? html / svgW : 1;
+      const probes = [document.querySelector(".wm-caption p"), ...fig.querySelectorAll(".wm-legend span")];
+      probes.forEach((el) => {
+        const node = el && [...el.childNodes].find((n) => n.nodeType === 3 && n.textContent.trim().length > 3);
+        if (!node) return;
+        const range = document.createRange();
+        range.selectNodeContents(node);
+        const shown = [...range.getClientRects()].reduce((w, r) => w + r.width, 0);
+        const cs = getComputedStyle(el);
+        canvas2d.font = `${cs.fontStyle} ${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`;
+        const expected = canvas2d.measureText(node.textContent).width;
+        if (expected > 20 && shown) f = Math.max(f, shown / expected);
+      });
+      return f < 1.1 ? 1 : Math.min(f, 2.5); // ignore rounding and font-loading noise
     }
     let prevPhase = null;
     let shownVenues = new Set(); // conference venues currently on the map
@@ -298,9 +328,11 @@
         current.sized = true;
         const u = 1 / k;
         svg.style("--u", u);
+        const f = textInflation();
+        svg.style("--ut", u * f); // text: also scaled by the browser's text enlargement
         const narrow = svg.node().clientWidth < NARROW_MAP;
         fig.classList.toggle("is-narrow", narrow);
-        const ts = textSizes(narrow);
+        const ts = textSizes(narrow, f);
         current.mu = (u * ts.mine) / 12;
         current.tu = (u * ts.collab) / 11;
         pt.select(".wm-hit").attr("r", 8 * u); // just past my dots (6px; collaborators 3px) so neighbours don't overlap
@@ -333,6 +365,7 @@
       };
       new ResizeObserver(scale).observe(svg.node());
       scale();
+      document.fonts?.ready.then(scale); // text measured again with the web font in place
 
       pt.on("click", (e, d) => {
         e.stopPropagation();
@@ -455,7 +488,14 @@
       const s = latest || {};
       const visibleCollab = new Set(s.phase && s.phase !== "all" ? ctx.projectsIn(s.phase).flatMap((p) => p.collaborator_institutions) : []);
       const [, , vbW, vbH] = svg.attr("viewBox").split(" ").map(Number);
-      const fixedBoxes = []; // my labels
+      // my labels, and the inset boxes' names ("Spain"), which collaborators' labels must not cover
+      const fixedBoxes = svg
+        .selectAll(".wm-inset-label")
+        .nodes()
+        .map((t) => {
+          const b = t.getBBox();
+          return [b.x - 2 * u, b.y, b.x + b.width + 2 * u, b.y + b.height];
+        });
       const fixedDots = []; // [x, y, r] of visible marks
       pt.each(function (d) {
         if (d.mine && d.shownAt !== 0) {
