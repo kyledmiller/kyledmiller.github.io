@@ -132,6 +132,48 @@
       });
       return f < 1.1 ? 1 : Math.min(f, 2.5); // ignore rounding and font-loading noise
     }
+    // Open the page with #debug to see the numbers behind the map's text size under the map
+    // (for checking a device the emulators don't match).
+    function debugReadout(u, f) {
+      const svgEl = fig.querySelector("svg[viewBox]");
+      const lab = fig.querySelector(".wm-pt-label");
+      const cap = document.querySelector(".wm-caption p");
+      const r1 = (v) => Math.round(v * 100) / 100;
+      const box = (el) => (el ? r1(el.getBoundingClientRect().height) : null);
+      const lines = {
+        ua: navigator.userAgent,
+        innerWidth,
+        dpr: devicePixelRatio,
+        vvScale: window.visualViewport ? r1(visualViewport.scale) : null,
+        rem: getComputedStyle(document.documentElement).fontSize,
+        svgClientWidth: svgEl.clientWidth,
+        svgRectWidth: r1(svgEl.getBoundingClientRect().width),
+        viewBox: svgEl.getAttribute("viewBox"),
+        u: r1(u),
+        f: r1(f),
+        cssU: svgEl.style.getPropertyValue("--u"),
+        cssUt: svgEl.style.getPropertyValue("--ut"),
+        probeHtml: r1(probe.querySelector("span").getBoundingClientRect().width),
+        probeSvg: r1(probe.querySelector("text").getComputedTextLength()),
+        labelText: lab?.textContent,
+        labelFontSize: lab && getComputedStyle(lab).fontSize,
+        labelScreenH: box(lab),
+        labelBBoxH: lab && r1(lab.getBBox().height),
+        captionFontSize: cap && getComputedStyle(cap).fontSize,
+        captionScreenH: box(cap),
+        isNarrow: fig.classList.contains("is-narrow"),
+      };
+      let pre = fig.querySelector(".wm-debug");
+      if (!pre) {
+        pre = document.createElement("pre");
+        pre.className = "wm-debug";
+        pre.style.cssText = "white-space: pre-wrap; font-size: 12px; margin: 0.5rem 0; padding: 0.5rem; border: 1px solid; user-select: all;";
+        fig.appendChild(pre);
+      }
+      pre.textContent = Object.entries(lines)
+        .map(([k, v]) => `${k}: ${v}`)
+        .join("\n");
+    }
     let prevPhase = null;
     let shownVenues = new Set(); // conference venues currently on the map
     // Conferences shown or not (legend toggle, remembered).
@@ -330,6 +372,7 @@
         svg.style("--u", u);
         const f = textInflation();
         svg.style("--ut", u * f); // text: also scaled by the browser's text enlargement
+        if (location.hash === "#debug") setTimeout(() => debugReadout(u, f), 1500);
         const narrow = svg.node().clientWidth < NARROW_MAP;
         fig.classList.toggle("is-narrow", narrow);
         const ts = textSizes(narrow, f);
