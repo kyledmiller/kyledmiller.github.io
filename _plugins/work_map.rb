@@ -11,12 +11,14 @@ require 'bibtex'
 
 module WorkMap
   KINDS = %w[work education internship fellowship].freeze
+  CONFERENCE_KINDS = ['talk', 'invited talk', 'keynote', 'poster', 'booth', 'pitch', 'organizer', 'attendance'].freeze
   ALLOWED_KEYS = {
     'institution'  => %w[id name short location lat lon logo url],
     'position'     => %w[id title short institution group group_url start end kind projects],
     'project'      => %w[id title institution start end summary tags publications collaborators exclude_collaborators collaborator_institutions funding links],
     'collaborator' => %w[id name institution role url],
     'phase'        => %w[id title summary positions projects],
+    'conference'   => %w[id name short date end location lat lon kind title abstract projects phase url],
   }.freeze
 
   class Generator < Jekyll::Generator
@@ -39,6 +41,7 @@ module WorkMap
       publications = resolve_publications(projects, bib)
       people = resolve_people(collaborators, projects, publications)
       phases = resolve_phases(data['phases'] || [], positions, projects, publications)
+      conferences = resolve_conferences(data['conferences'] || [], projects, phases)
       unused = tag_category.keys - projects.flat_map { |p| p['tags'] }
       warn("topics: no project uses #{unused.map { |t| "'#{t}'" }.join(', ')}") if unused.any?
 
@@ -52,6 +55,7 @@ module WorkMap
         'projects' => projects,
         'publications' => publications,
         'people' => people,
+        'conferences' => conferences,
       }
       site.data['work_map_resolved'] = resolved
       write_json(resolved)
@@ -388,6 +392,56 @@ module WorkMap
         }
       end
       phases
+    end
+
+    # Conferences: talks and posters, shown on the map in their phase. The phase comes from `phase`,
+    # else the first linked project's, else the latest phase whose years include the date.
+    def resolve_conferences(raw, projects, phases)
+      seen = Set.new
+      proj_by_id = projects.to_h { |p| [p['id'], p] }
+      phase_ids = phases.map { |ph| ph['id'] }
+      list = raw.filter_map do |conf|
+        label = "conference '#{conf.is_a?(Hash) ? conf['id'] : conf}'"
+        check_keys(conf, 'conference', label)
+        next unless conf.is_a?(Hash)
+
+        id = check_id(conf, seen, label)
+        error("#{label}: missing name") if conf['name'].to_s.empty?
+        error("#{label}: lat/lon must be numbers") unless conf['lat'].is_a?(Numeric) && conf['lon'].is_a?(Numeric)
+        date = conf_date(conf['date'], label, 'date')
+        finish = conf['end'] && conf_date(conf['end'], label, 'end')
+        error("#{label}: end is before date") if date && finish && finish < date
+        kind = conf['kind'].to_s
+        error("#{label}: kind '#{kind}' should be one of #{CONFERENCE_KINDS.join(', ')}") unless CONFERENCE_KINDS.include?(kind)
+        linked = Array(conf['projects']).map(&:to_s)
+        # A project that isn't in the file yet: warn and leave the link out, so the build still runs.
+        missing = linked.reject { |pid| proj_by_id.key?(pid) }
+        warn("#{label}: no project '#{missing.join("', '")}' yet; not linked") if missing.any?
+        linked -= missing
+        phase = conf['phase']&.to_s
+        error("#{label}: unknown phase '#{phase}'") if phase && !phase_ids.include?(phase)
+        phase ||= linked.filter_map { |pid| proj_by_id.dig(pid, 'phase') }.first
+        if !phase && date
+          year = date[0, 4].to_i
+          phase = phases.reverse.find { |ph| ph['start'].to_i <= year && (ph['end'] == 'present' || year <= ph['end'].to_i) }&.dig('id')
+          error("#{label}: no phase covers #{year}; add phase:") unless phase
+        end
+        conf.slice('id', 'name', 'location', 'lat', 'lon', 'kind', 'url', 'abstract')
+            .merge('short' => conf['short'] || conf['name'], 'title' => conf['title'] && strip_tex(conf['title']),
+                   'date' => date, 'end' => finish, 'projects' => linked, 'phase' => phase)
+      end
+      list.sort_by! { |c| c['date'].to_s }
+      phases.each { |ph| ph['counts']['conferences'] = list.count { |c| c['phase'] == ph['id'] } }
+      list
+    end
+
+    # YYYY, YYYY-MM or YYYY-MM-DD (YAML may hand over a Date) → the same string.
+    def conf_date(value, label, field)
+      s = value.respond_to?(:strftime) ? value.strftime('%Y-%m-%d') : value.to_s.strip
+      return s if s.match?(/\A\d{4}(-\d{2}){0,2}\z/)
+
+      error("#{label}: #{field} '#{value}' should be YYYY, YYYY-MM or YYYY-MM-DD")
+      nil
     end
 
     # People shown: co-authors of a linked paper, or anyone with a role.

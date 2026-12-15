@@ -11,6 +11,9 @@ $blue-color: #0076df !default;
 $blue-color-dark: #00369f !default;
 $cyan-color: #2698ba !default;
 $teal-color: #26baa1 !default;
+$dark-teal-color: #137a69 !default; // light-mode theme color: the dark-mode teal, darkened to read on white
+$ochre-color: #c9a35b !default; // conferences (dark mode): set apart from the teal, but quieter
+$dark-ochre-color: #9c7a3c !default; // conferences (light mode)
 $light-cyan-color: lighten($cyan-color, 25%);
 $green-color: #00ab37 !default;
 $green-color-lime: #b7d12a !default;
@@ -33,7 +36,7 @@ $black-color: #000000 !default;
 
 // Theme colors
 
-$code-bg-color-light: rgba($purple-color, 0.05);
+$code-bg-color-light: rgba($dark-teal-color, 0.05);
 $code-bg-color-dark: #2c3237 !default;
 
 // Font awesome location

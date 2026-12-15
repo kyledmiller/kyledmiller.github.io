@@ -7,7 +7,8 @@
 //   • Phases are shaded columns. The current phase is drawn fully, earlier phases fade back,
 //     later phases are hidden. During playback each project's bars draw in, one project at a time.
 // Hovering a bar or a card highlights that project's bars across every row; hovering a topic
-// highlights all its projects. Clicking a topic selects it (filters the cards); clicking a bar
+// highlights all its projects. Hovering a bar or topic also lights up the matching project cards
+// and papers beside the chart. Clicking a topic selects it (filters the cards); clicking a bar
 // selects the project.
 (function () {
   "use strict";
@@ -272,6 +273,10 @@
     }
 
     let under = null; // the bar the pointer last touched
+    // The project cards and papers for what the pointer is on: a bar's project, or every project
+    // with a hovered tag.
+    const lightCards = () =>
+      ctx.highlightProjects?.(hover.project ? [hover.project] : hover.tag ? data.projects.filter((p) => p.tags.includes(hover.tag)).map((p) => p.id) : []);
     hit
       .on("pointermove", function (e, r) {
         const [px, py] = d3.pointer(e, svg.node());
@@ -282,6 +287,7 @@
           hover.project = project;
           hover.tag = tag;
           emphasize();
+          lightCards();
         }
         showTip(e.clientX, e.clientY, under ? barTip(under) : tagTip(r));
       })
@@ -290,6 +296,7 @@
         hover.project = hover.tag = null;
         hideTip();
         emphasize();
+        lightCards();
       })
       .on("click", (e, r) => {
         e.stopPropagation();
@@ -306,10 +313,12 @@
       .on("focus", (e, r) => {
         hover.tag = r.tag;
         emphasize();
+        lightCards();
       })
       .on("blur", () => {
         hover.tag = null;
         emphasize();
+        lightCards();
       });
     svg.on("click", () => ctx.clearSelection());
 

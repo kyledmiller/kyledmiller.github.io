@@ -55,7 +55,9 @@
     };
 
     // --------------------------------------------------------------- state
-    const state = { phase: "all", project: null, institution: null, tag: null, playing: false, elapsed: 0, dwell: HOLD_MS };
+    // still: the visitor pressed Pause, so phase and tab changes just show the result (no build-up,
+    // no autoplay) until they press Play again.
+    const state = { phase: "all", project: null, institution: null, conference: null, tag: null, playing: false, still: false, elapsed: 0, dwell: HOLD_MS };
     let timer = null;
     let lastTick = 0;
     let tour = null; // tabs still to play in the opening tour (see the end of this file)
@@ -103,13 +105,32 @@
     const projectsIn = (id) => (id === "all" ? projects : projects.filter((p) => p.phase === id));
     const positionsIn = (id) => data.positions.filter((p) => id === "all" || p.phase === id);
     const peopleIn = (id) => [...new Set(projectsIn(id).flatMap((p) => p.people))].map((pid) => people[pid]).filter(Boolean);
+    const conferences = data.conferences || [];
+    const confById = byId(conferences);
+    const conferencesIn = (id) => conferences.filter((c) => id === "all" || c.phase === id);
+    // "Apr 26 – May 1, 2026", "Apr 26–30, 2026", "Apr 2026" or "2026".
+    const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+    function confDates(c) {
+      const [y, m, d] = (c.date || "").split("-").map(Number);
+      if (!m) return String(y || "");
+      if (!d) return `${MONTHS[m - 1]} ${y}`;
+      const [y2, m2, d2] = (c.end || "").split("-").map(Number);
+      if (!d2 || (y2 === y && m2 === m && d2 === d)) return `${MONTHS[m - 1]} ${d}, ${y}`;
+      if (y2 === y && m2 === m) return `${MONTHS[m - 1]} ${d}–${d2}, ${y}`;
+      return `${MONTHS[m - 1]} ${d} – ${MONTHS[m2 - 1]} ${d2}, ${y2}`;
+    }
+    const KIND_LABEL = { attendance: "Attended" }; // others: the kind, capitalised ("Talk", "Booth", "Pitch", …)
+    const kindLabel = (kind) => KIND_LABEL[kind] || kind.charAt(0).toUpperCase() + kind.slice(1);
 
     // ---------------------------------------------------------------- views
     const ctx = {
       data, inst, pos, people, projById, phases, reduceMotion,
-      phaseOf, projectsIn, positionsIn, peopleIn, esc, years, plural,
+      phaseOf, projectsIn, positionsIn, peopleIn, esc, years, plural, conferencesIn, confDates, kindLabel,
       selectProject: (id) => setProject(id),
       selectInstitution: (id) => setInstitution(id),
+      selectConference: (id) => setConference(id),
+      // A view's own hover (a map place, line or conference): light up those projects' cards and papers.
+      highlightProjects: (ids) => highlight(ids, ids, ids),
       selectTag: (tag) => setTag(tag),
       clearSelection: () => clearSelection(),
       tagCategory,
@@ -172,7 +193,7 @@
     function switchTo(view) {
       if (view === active) return;
       showView(view);
-      if (!started || reduceMotion) return;
+      if (!started || reduceMotion || state.still) return;
       pause();
       if (state.phase !== "all") setPhase("all"); // views clear when playback starts from "All"
       play();
@@ -206,6 +227,7 @@
         projects: projects.length,
         publications: Object.keys(pubs).length,
         people: data.people.length,
+        conferences: conferences.length,
       };
     }
 
@@ -216,7 +238,7 @@
       // No visible heading (the phase buttons already name the phase); screen readers still hear it.
       caption.innerHTML = `
         <span class="sr-only">${esc(heading)}, ${esc(years(ph))}.</span>
-        <p>${plural(c.projects, "project")} · ${plural(c.publications, "paper")} · ${plural(c.people, "collaborator")}</p>
+        <p>${plural(c.projects, "project")} · ${plural(c.publications, "paper")} · ${plural(c.people, "collaborator")}${c.conferences ? ` · ${plural(c.conferences, "conference")}` : ""}</p>
         ${ph.summary ? `<p>${esc(ph.summary)}</p>` : ""}`;
     }
 
@@ -254,19 +276,67 @@
         void cards.offsetWidth;
         cards.classList.remove("wm-enter");
       }
+      applyStage();
+    }
+
+    // ------------------------------------------------------ staged reveal
+    // While the map builds a phase up, each project card waits for its moment: when its first
+    // collaboration line starts drawing, or (with no collaborators) when its home place appears.
+    // A paper comes in with the first of its projects. Cards keep their slots (hidden, not removed),
+    // so nothing reflows. Pausing or any selection shows everything at once.
+    let staged = null; // { at: { projectId: performance.now() time }, timers }
+    function stage(reveal, busy) {
+      unstage(false);
+      if (reveal && !reduceMotion) {
+        const now = performance.now();
+        const at = {};
+        projectsIn(state.phase).forEach((p) => (at[p.id] = now + (reveal[p.id] ?? busy)));
+        const times = [...new Set(Object.values(at))];
+        staged = {
+          at,
+          timers: times.map((t) =>
+            setTimeout(() => {
+              applyStage();
+              const ids = Object.keys(at).filter((id) => at[id] === t);
+              if (active?.flash) active.flash(ids); // e.g. the map darkens the line that brought it in
+            }, t - now)
+          ),
+        };
+      }
+      applyStage();
+    }
+    function unstage(apply = true) {
+      if (staged) staged.timers.forEach(clearTimeout);
+      staged = null;
+      if (apply) applyStage();
+    }
+    const waiting = (id) => !!staged && staged.at[id] > performance.now() + 20;
+    function applyStage() {
+      cards.querySelectorAll(".wm-card").forEach((c) => c.parentElement.classList.toggle("wm-wait", waiting(c.dataset.project)));
+      let shown = 0;
+      pubsCard.querySelectorAll("li[data-projects]").forEach((li) => {
+        const wait = li.dataset.projects.split(" ").every(waiting);
+        li.classList.toggle("wm-wait", wait);
+        if (!wait) shown++;
+      });
+      const count = pubsCard.querySelector(".wm-count");
+      if (count) count.textContent = shown; // counts up as papers arrive
     }
 
     function renderDetail() {
       const p = state.project && projById[state.project];
       const i = state.institution && inst[state.institution];
-      detail.innerHTML = p ? projectDetail(p) : i ? institutionDetail(i) : state.tag ? tagDetail(state.tag) : phaseDetail(state.phase);
-      renderPubs(!p && !i && !state.tag);
+      const c = state.conference && confById[state.conference];
+      detail.innerHTML = p ? projectDetail(p) : i ? institutionDetail(i) : c ? conferenceDetail(c) : state.tag ? tagDetail(state.tag) : phaseDetail(state.phase);
+      renderPubs(!p && !i && !c && !state.tag);
     }
 
     // Compact list of the phase's papers, under the Positions card. Hidden while a project, place or
     // topic is selected (a project's own papers are in its detail).
     function renderPubs(show) {
-      const keys = [...new Set(projectsIn(state.phase).flatMap((p) => p.publications))];
+      const here = projectsIn(state.phase);
+      const keys = [...new Set(here.flatMap((p) => p.publications))];
+      const ofPub = (k) => here.filter((p) => p.publications.includes(k)).map((p) => p.id).join(" ");
       const list = keys
         .map((k) => pubs[k])
         .filter(Boolean)
@@ -283,13 +353,14 @@
         <ol>${list
           .map(
             (b) => `
-          <li>
+          <li data-projects="${esc(ofPub(b.key))}">
             <span class="wm-pub-title">${b.url ? `<a href="${esc(b.url)}">${b.title}</a>` : b.title}</span>
             <span class="wm-muted">${esc(firstAuthor(b))} · ${esc(b.venue)} ${esc(b.year)}</span>
           </li>`
           )
           .join("")}</ol>`;
       // Titles are inserted as HTML on purpose: the build turns LaTeX subscripts into <sub>.
+      applyStage();
     }
 
     // From a project picked within a topic, "back" returns to the topic.
@@ -318,6 +389,23 @@
         ${elsewhere.length ? `<h5>Other phases</h5><ul>${elsewhere.map((p) => projectLink(p, ` · ${esc(phaseOf(p.phase).title)}`)).join("")}</ul>` : ""}
         ${often.length ? `<h5>Often together with</h5><div class="wm-tags">${often.map(tagButton).join("")}</div>` : ""}`;
     }
+
+    // A conference (talk/poster): when and where, what it was about, and its projects.
+    function conferenceDetail(c) {
+      const projs = c.projects.map((id) => projById[id]).filter(Boolean);
+      return `
+        <button type="button" class="wm-back">← ${esc(backLabel())}</button>
+        <p class="wm-conf-kicker">${diamond} ${esc(kindLabel(c.kind))}</p>
+        <h4>${c.url ? `<a href="${esc(c.url)}">${esc(c.name)}</a>` : esc(c.name)}</h4>
+        <p class="wm-muted">${esc(confDates(c))} · ${esc(c.location)}</p>
+        ${c.title ? `<p class="wm-conf-title">${c.title}</p>` : ""}
+        ${c.abstract ? `<details class="wm-abstract"><summary>Abstract</summary><p>${esc(c.abstract)}</p></details>` : ""}
+        ${projs.length ? `<h5>${projs.length > 1 ? "Projects" : "Project"}</h5><ul>${projs.map((p) => projectLink(p)).join("")}</ul>` : ""}`;
+      // The talk title is inserted as HTML on purpose: the build turns LaTeX subscripts into <sub>.
+    }
+    const diamond = `<svg class="wm-diamond" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1L9 5L5 9L1 5Z"/></svg>`;
+    const conferenceLink = (c) =>
+      `<li><button type="button" class="wm-link" data-conference="${esc(c.id)}">${diamond} ${esc(c.short)}</button> <span class="wm-muted">${esc(kindLabel(c.kind))}${c.title ? `: ${c.title}` : ""}</span></li>`;
 
     function institutionDetail(i) {
       const mine = data.positions.filter((p) => p.institution === i.id);
@@ -350,7 +438,7 @@
             <li class="wm-pos">
               ${i.logo ? `<img src="${esc(i.logo)}" alt="">` : ""}
               <div>
-                <strong>${esc(p.title)}</strong><br>
+                <button type="button" class="wm-pos-link" data-phase="${esc(p.phase)}" title="Show ${esc(phaseOf(p.phase)?.title || "")}">${esc(p.title)}</button><br>
                 ${i.url ? `<a href="${esc(i.url)}">${esc(i.name)}</a>` : esc(i.name)}
                 ${p.group ? `<br><span class="wm-muted">${p.group_url ? `<a href="${esc(p.group_url)}">${esc(p.group)}</a>` : esc(p.group)}</span>` : ""}
                 <br><span class="wm-muted">${esc(i.location)} · ${esc(years(p))}${n ? ` · ${plural(n, "project")}` : ""}</span>
@@ -404,6 +492,10 @@
                 .join("; ")}</p>`
             : ""
         }
+        ${(() => {
+          const talks = conferences.filter((c) => c.projects.includes(p.id));
+          return talks.length ? `<h5>Conferences</h5><ul>${talks.map(conferenceLink).join("")}</ul>` : "";
+        })()}
         ${p.links.length ? `<h5>Links</h5><p>${p.links.map((l) => `<a href="${esc(l.url)}">${esc(l.label)}</a>`).join(" · ")}</p>` : ""}`;
       // Publication titles are inserted as HTML on purpose: the build turns LaTeX subscripts into <sub>.
     }
@@ -417,19 +509,25 @@
       // Views report how long their animations take; the player waits for the one on screen.
       // Hidden views are kept in sync without playing their animations.
       started = true;
-      return views.reduce((busy, v) => {
-        const b = updateView(v, v === active ? state : { ...state, playing: false });
-        return v === active ? Math.max(busy, b) : busy;
-      }, 0);
+      let busy = 0;
+      let reveal = null;
+      views.forEach((v) => {
+        const r = updateView(v, v === active ? state : { ...state, playing: false });
+        if (v === active) [busy, reveal] = [r.busy, r.reveal || null];
+      });
+      if (cardsToo) stage(reveal, busy); // no schedule: everything shows (with the usual fade)
+      return busy;
     }
 
     // One view failing shouldn't stop the others (or the cards and detail panel).
+    // A view returns how long its animation runs, or { busy, reveal: { projectId: ms } }.
     function updateView(v, st) {
       try {
-        return v.update(st) || 0;
+        const r = v.update(st) || 0;
+        return typeof r === "number" ? { busy: r } : { busy: r.busy || 0, reveal: r.reveal };
       } catch (err) {
         console.warn("work map: a view failed to update", err);
-        return 0;
+        return { busy: 0 };
       }
     }
 
@@ -439,6 +537,7 @@
       state.phase = id;
       state.project = null;
       state.institution = null;
+      state.conference = null;
       state.tag = null;
       state.elapsed = 0;
       const busy = render();
@@ -456,6 +555,7 @@
       if (tagDropped) state.tag = null;
       state.project = id;
       state.institution = null;
+      state.conference = null;
       render({ cardsToo: phaseChanged || tagDropped });
       syncHash();
     }
@@ -466,8 +566,24 @@
       const hadTag = !!state.tag;
       state.institution = id;
       state.project = null;
+      state.conference = null;
       state.tag = null;
       render({ cardsToo: hadTag });
+      syncHash();
+    }
+
+    function setConference(id) {
+      pause();
+      const c = confById[id];
+      if (!c) return;
+      const phaseChanged = state.phase !== "all" && state.phase !== c.phase;
+      if (phaseChanged) state.phase = c.phase;
+      const hadTag = !!state.tag;
+      state.conference = id;
+      state.project = null;
+      state.institution = null;
+      state.tag = null;
+      render({ cardsToo: phaseChanged || hadTag });
       syncHash();
     }
 
@@ -480,15 +596,17 @@
       state.tag = tag;
       state.project = null;
       state.institution = null;
+      state.conference = null;
       render();
       syncHash();
     }
 
     function clearSelection() {
-      if (!state.project && !state.institution && !state.tag) return;
+      if (!state.project && !state.institution && !state.conference && !state.tag) return;
       const hadTag = !!state.tag;
       state.project = null;
       state.institution = null;
+      state.conference = null;
       state.tag = null;
       render({ cardsToo: hadTag });
       syncHash();
@@ -501,6 +619,7 @@
       state.playing = true; // set first so views know this phase change is part of playback
       state.project = null;
       state.institution = null;
+      state.conference = null;
       if (state.tag) {
         state.tag = null;
         renderCards();
@@ -513,6 +632,7 @@
 
     function pause() {
       tour = null; // anything that pauses also ends the opening tour
+      unstage(); // ...and shows any cards and papers still waiting for the build-up
       if (!state.playing) return;
       state.playing = false;
       clearInterval(timer);
@@ -566,7 +686,10 @@
     }
 
     // ------------------------------------------------------------- events
-    playBtn.addEventListener("click", () => (state.playing ? pause() : play()));
+    playBtn.addEventListener("click", () => {
+      state.still = state.playing; // Pause sticks until Play
+      state.playing ? pause() : play();
+    });
 
     root.querySelector(".wm-segs").addEventListener("click", (e) => {
       const seg = e.target.closest(".wm-seg");
@@ -582,17 +705,32 @@
       e.preventDefault();
     });
 
-    // Hovering or focusing a project card lets the views highlight that project.
-    let hovered = null;
-    const hoverProject = (id) => {
-      if (id === hovered) return;
-      hovered = id;
-      views.forEach((v) => v.hover && v.hover(id));
+    // Hovering or focusing a project card, or a paper (its projects), lets the views highlight them.
+    // Views get hover(firstId, allIds).
+    let hovered = "";
+    function highlight(ids, cardIds, pubIds) {
+      cards.querySelectorAll(".wm-card").forEach((c) => c.classList.toggle("is-hot", cardIds.includes(c.dataset.project)));
+      pubsCard.querySelectorAll("li[data-projects]").forEach((li) =>
+        li.classList.toggle("is-hot", li.dataset.projects.split(" ").some((id) => pubIds.includes(id)))
+      );
+    }
+    const hoverProjects = (ids, from = null) => {
+      if (ids.join(" ") === hovered) return;
+      hovered = ids.join(" ");
+      views.forEach((v) => v.hover && v.hover(ids[0] || null, ids));
+      // A hovered card lights up its papers in the Publications list, and a hovered paper its cards.
+      highlight(ids, from === "pub" ? ids : [], from === "card" ? ids : []);
     };
-    cards.addEventListener("pointerover", (e) => hoverProject(e.target.closest(".wm-card")?.dataset.project || null));
-    cards.addEventListener("pointerleave", () => hoverProject(null));
-    cards.addEventListener("focusin", (e) => hoverProject(e.target.closest(".wm-card")?.dataset.project || null));
-    cards.addEventListener("focusout", () => hoverProject(null));
+    const cardIds = (e) => [e.target.closest(".wm-card")?.dataset.project].filter(Boolean);
+    const pubIds = (e) => (e.target.closest("li[data-projects]")?.dataset.projects || "").split(" ").filter(Boolean);
+    cards.addEventListener("pointerover", (e) => hoverProjects(cardIds(e), "card"));
+    cards.addEventListener("pointerleave", () => hoverProjects([]));
+    cards.addEventListener("focusin", (e) => hoverProjects(cardIds(e), "card"));
+    cards.addEventListener("focusout", () => hoverProjects([]));
+    pubsCard.addEventListener("pointerover", (e) => hoverProjects(pubIds(e), "pub"));
+    pubsCard.addEventListener("pointerleave", () => hoverProjects([]));
+    pubsCard.addEventListener("focusin", (e) => hoverProjects(pubIds(e), "pub"));
+    pubsCard.addEventListener("focusout", () => hoverProjects([]));
 
     cards.addEventListener("click", (e) => {
       const card = e.target.closest(".wm-card");
@@ -602,6 +740,10 @@
     detail.addEventListener("click", (e) => {
       const link = e.target.closest(".wm-link[data-project]");
       if (link) return setProject(link.dataset.project);
+      const talk = e.target.closest(".wm-link[data-conference]");
+      if (talk) return setConference(talk.dataset.conference);
+      const position = e.target.closest(".wm-pos-link"); // a position title: show its phase
+      if (position) return setPhase(position.dataset.phase);
       const tag = e.target.closest(".wm-tag[data-tag]");
       if (tag) return setTag(tag.dataset.tag);
       if (e.target.closest(".wm-back")) {

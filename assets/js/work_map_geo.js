@@ -7,6 +7,8 @@
 //     collaborator institutions. Faint at rest; darker when you hover a line, either end, or a
 //     project card, or select a project/place. Each time a phase is shown (clicked or played)
 //     the map clears and the phase builds up again, its lines drawing outward from home.
+//   • Conferences (data.conferences): ochre diamonds in their phase; during a phase's build-up each
+//     arrives last, with a dashed line from the place I worked from. The legend entry toggles them.
 // Phases: a single phase shows only its own places, with its collaborators labelled;
 // "All" shows every place.
 // Places outside the US get a small inset to the right of the US map.
@@ -18,8 +20,11 @@
   const INSET = 150; // inset box size, for places outside the US
   const PAD = 12;
   const MS = 650; // transition length
-  const PATH_BEND = -0.15; // dotted lines between my places bow the other way from collaboration lines
+  const PATH_BEND = -0.15;
+  const TRIP_BEND = 0.12; // dashed lines to conferences: a gentler bow // dotted lines between my places bow the other way from collaboration lines
   const STEP_FAINT = 0.35; // their opacity once drawn
+  const TRIP_FAINT = 0.55; // dashed lines to conferences, once drawn
+  const CONF_REST = 0.7; // conference diamonds, once landed (full strength while popping in or hot)
 
   (window.WorkMapViews = window.WorkMapViews || []).push(function mapView(el, ctx) {
     const d3 = window.d3;
@@ -35,8 +40,9 @@
     fig.innerHTML = `
       <figcaption class="wm-legend">
         <span><svg width="14" height="14" aria-hidden="true"><circle class="wm-pt-mine" cx="7" cy="7" r="5"/></svg>My positions</span>
-        <span><svg width="14" height="14" aria-hidden="true"><circle class="wm-pt-collab" cx="7" cy="7" r="4.5"/></svg>Collaborators' institutions</span>
+        <span><svg width="14" height="14" aria-hidden="true"><circle class="wm-pt-collab" cx="7" cy="7" r="2.7"/></svg>Collaborators' institutions</span>
         <span><svg width="22" height="10" aria-hidden="true"><line class="wm-link" x1="1" y1="5" x2="21" y2="5"/></svg>Collaboration</span>
+        ${(data.conferences || []).length ? `<button type="button" class="wm-legend-toggle" aria-pressed="true" title="Show or hide conferences"><svg width="14" height="14" aria-hidden="true"><path class="wm-conf-mark" d="M7 3.5L10.5 7L7 10.5L3.5 7Z"/></svg>Conferences</button>` : ""}
       </figcaption>
       <div class="wm-map-frame">
         <svg role="img" aria-labelledby="wm-map-desc"><desc id="wm-map-desc"></desc></svg>
@@ -50,7 +56,8 @@
     let ready = false;
     let latest = null;
     let drawn = null; // things computed once the geometry is in
-    const hover = { project: null, institution: null, link: null }; // what the pointer is over
+    const hover = { projects: [], institution: null, link: null, venue: null }; // what the pointer is over
+    const flashing = new Set(); // projects just revealed during a build-up (briefly emphasized)
     // Leaving a dot or line waits a moment before clearing, so gliding between neighbours
     // swaps the tooltip instead of hiding and re-showing it (and re-placing every label).
     let leaveTimer = 0;
@@ -58,19 +65,48 @@
       clearTimeout(leaveTimer);
       hover.institution = key === "institution" ? id : null;
       hover.link = key === "link" ? id : null;
+      hover.venue = key === "venue" ? id : null;
       showTip(target, html);
       emphasize();
+      ctx.highlightProjects?.(projectsUnder(key, id));
+    }
+    // The projects behind a hovered place, line or conference (this phase's), for the cards and papers.
+    function projectsUnder(key, id) {
+      const s = latest || { phase: "all" };
+      if (key === "link") return [...(drawn.gLinks.selectAll("g").data().find((l) => l.key === id)?.projects || [])];
+      if (key === "venue") {
+        const v = drawn.venues.find((v) => v.id === id);
+        return v ? [...new Set(ctx.conferencesIn(s.phase).filter((c) => v.confs.includes(c)).flatMap((c) => c.projects))] : [];
+      }
+      return ctx
+        .projectsIn(s.phase)
+        .filter((p) => p.institution === id || p.collaborator_institutions.includes(id) || p.people.some((pid) => people[pid]?.institution === id))
+        .map((p) => p.id);
     }
     function hoverOff() {
       clearTimeout(leaveTimer);
       leaveTimer = setTimeout(() => {
         hideTip();
-        hover.institution = hover.link = null;
+        hover.institution = hover.link = hover.venue = null;
         emphasize();
+        ctx.highlightProjects?.([]);
       }, 120);
     }
     const current = { u: 1, sized: false }; // u = SVG units per screen pixel, kept up to date on resize
     let prevPhase = null;
+    let shownVenues = new Set(); // conference venues currently on the map
+    // Conferences shown or not (legend toggle, remembered).
+    let confsOn = localStorage.getItem("wm-conferences") !== "off";
+    const toggle = fig.querySelector(".wm-legend-toggle");
+    if (toggle) {
+      toggle.setAttribute("aria-pressed", String(confsOn));
+      toggle.addEventListener("click", () => {
+        confsOn = !confsOn;
+        localStorage.setItem("wm-conferences", confsOn ? "on" : "off");
+        toggle.setAttribute("aria-pressed", String(confsOn));
+        if (ready && latest) update(latest);
+      });
+    }
 
     const loaded = Promise.all([root.dataset.geoUs, root.dataset.geoWorld].map((u) => fetch(u).then((r) => r.json())))
       .then(([us, world]) => {
@@ -96,24 +132,40 @@
       const geo = {};
       const xy = {};
       const insets = [];
-      data.institutions.forEach((i) => {
-        const ll = [i.lon, i.lat];
+      // Alaska and Hawaii get an inset of their own state (the main map is the lower 48 only).
+      const farStates = topojson.feature(us, us.objects.states).features.filter((f) => ["02", "15"].includes(f.id));
+      const lower48 = ([lon, lat]) => lon > -128 && lat > 23 && lat < 50;
+      function place(id, ll) {
         const p = projection(ll);
-        if (p) return (geo[i.id] = p);
-        const country =
-          countries.find((c) => d3.geoContains(c, ll)) ||
-          d3.least(countries, (c) => d3.geoDistance(d3.geoCentroid(c), ll));
+        if (p && lower48(ll)) return (geo[id] = p);
+        const near = (list) => list.find((c) => d3.geoContains(c, ll)) || d3.least(list, (c) => d3.geoDistance(d3.geoCentroid(c), ll));
+        const country = p ? near(farStates) : near(countries);
         let box = insets.find((b) => b.country === country);
         if (!box) {
-          const k = insets.length;
-          box = { country, x: US_W + 10, y: PAD + k * (INSET + 12) };
+          // Other countries stack in a column right of the US; Alaska/Hawaii sit in the empty
+          // Pacific corner at the bottom left, as on most US maps.
+          const k = insets.filter((b) => !!b.far === !!p).length;
+          box = p ? { country, far: true, x: PAD + k * (INSET + 12), y: H - INSET - PAD } : { country, x: US_W + 10, y: PAD + k * (INSET + 12) };
           box.projection = d3.geoMercator().fitExtent([[box.x + 12, box.y + 26], [box.x + INSET - 12, box.y + INSET - 10]], country);
           insets.push(box);
         }
-        geo[i.id] = box.projection(ll);
-      });
+        geo[id] = box.projection(ll);
+      }
+      data.institutions.forEach((i) => place(i.id, [i.lon, i.lat]));
+      // Conference venues: conferences in the same city share one diamond (virtual ones go by where
+      // their lat/lon puts them).
+      const cityOf = (c) => (/virtual/i.test(c.location) ? `${c.lat.toFixed(2)},${c.lon.toFixed(2)}` : c.location);
+      const venues = [...d3.group(data.conferences || [], cityOf).values()].map((list) => ({
+        id: `venue-${list[0].id}`,
+        location: list[0].location,
+        confs: list,
+        venue: true,
+        mine: false,
+      }));
+      venues.forEach((v) => place(v.id, [v.confs[0].lon, v.confs[0].lat]));
+      const venueOf = Object.fromEntries(venues.flatMap((v) => v.confs.map((c) => [c.id, v.id])));
 
-      const width = insets.length ? US_W + 10 + INSET + PAD : US_W;
+      const width = insets.some((b) => !b.far) ? US_W + 10 + INSET + PAD : US_W;
       svg.attr("viewBox", `0 0 ${width} ${H}`);
 
       const base = svg.append("g").attr("class", "wm-base");
@@ -127,7 +179,10 @@
 
       const gLinks = svg.append("g").attr("class", "wm-links");
       const gPath = svg.append("g").attr("class", "wm-path"); // dotted line from one of my places to the next
+      const gTrip = svg.append("g").attr("class", "wm-trips"); // dashed lines out to conferences
+      const gConf = svg.append("g").attr("class", "wm-confs");
       const gPts = svg.append("g").attr("class", "wm-pts");
+      const gRing = svg.append("g").attr("class", "wm-rings"); // circles over hovered projects' home places
 
       const mine = new Set(data.positions.map((p) => p.institution));
       // Collaborators first so my places (and their labels) draw on top.
@@ -152,35 +207,61 @@
         .append("text")
         .attr("class", "wm-pt-label")
         .text((d) => d.short);
-      // Collaborator labels: hidden until hovered or during playback.
+      // Collaborator labels: hidden until hovered or during playback. A label set further out gets a
+      // thin leader line back to its dot.
+      pt.filter((d) => !d.mine).append("line").attr("class", "wm-leader");
       pt.filter((d) => !d.mine)
         .append("text")
         .attr("class", "wm-pt-label wm-pt-label-collab")
         .text((d) => d.short);
 
+      // Conference diamonds: hit area, the mark, and a count where several share a venue.
+      const cf = gConf
+        .selectAll("g")
+        .data(venues, (d) => d.id)
+        .join("g")
+        .attr("class", "wm-conf")
+        .attr("tabindex", 0)
+        .attr("role", "button")
+        .attr("aria-label", (d) => `${d.confs.map((c) => c.name).join("; ")}, ${d.location}`)
+        .style("opacity", 0);
+      cf.append("circle").attr("class", "wm-hit");
+      cf.append("path").attr("class", "wm-conf-mark");
+      cf.append("text").attr("class", "wm-conf-count");
+
       // Fan out places closer than MIN_PX on screen (e.g. Yale and Oxylus in New Haven). My own
-      // places stay put and collaborators circle around them; otherwise the group circles its centre,
-      // keeping each place's rough direction.
+      // places stay put (two of mine in one town stack, north on top, labels clear of each other) and
+      // collaborators circle around them; otherwise the group circles its centre, keeping each place's
+      // rough direction.
       const MIN_PX = 13;
       function fanOut(u) {
         const min = MIN_PX * u;
-        const parent = Object.fromEntries(pts.map((d) => [d.id, d.id]));
+        const all = [...pts, ...venues]; // venues move aside like collaborators
+        const parent = Object.fromEntries(all.map((d) => [d.id, d.id]));
         const find = (id) => (parent[id] === id ? id : (parent[id] = find(parent[id])));
-        pts.forEach((a, i) =>
-          pts.slice(i + 1).forEach((b) => {
+        all.forEach((a, i) =>
+          all.slice(i + 1).forEach((b) => {
             if (Math.hypot(geo[a.id][0] - geo[b.id][0], geo[a.id][1] - geo[b.id][1]) < min) parent[find(a.id)] = find(b.id);
           })
         );
-        const groups = d3.group(pts, (d) => find(d.id));
+        const groups = d3.group(all, (d) => find(d.id));
         groups.forEach((members) => {
           members.forEach((d) => (xy[d.id] = geo[d.id]));
           if (members.length < 2) return;
           const fixed = members.filter((d) => d.mine);
+          if (fixed.length > 1) {
+            const fx = d3.mean(fixed, (d) => geo[d.id][0]);
+            const fy = d3.mean(fixed, (d) => geo[d.id][1]);
+            const gap = 1.15 * min;
+            [...fixed]
+              .sort((a, b) => geo[a.id][1] - geo[b.id][1])
+              .forEach((d, k) => (xy[d.id] = [fx, fy + (k - (fixed.length - 1) / 2) * gap]));
+          }
           const movers = fixed.length ? members.filter((d) => !d.mine) : members;
           if (!movers.length) return;
           const anchor = fixed.length ? fixed : members;
-          const cx = d3.mean(anchor, (d) => geo[d.id][0]);
-          const cy = d3.mean(anchor, (d) => geo[d.id][1]);
+          const cx = d3.mean(anchor, (d) => xy[d.id][0]);
+          const cy = d3.mean(anchor, (d) => (fixed.length ? Math.min(...fixed.map((f) => xy[f.id][1])) : xy[d.id][1]));
           const n = movers.length;
           const angle = (d) => Math.atan2(geo[d.id][1] - cy, geo[d.id][0] - cx);
           const sorted = [...movers].sort((a, b) => angle(a) - angle(b));
@@ -208,11 +289,16 @@
         current.sized = true;
         const u = 1 / k;
         svg.style("--u", u);
-        pt.select(".wm-hit").attr("r", 8 * u); // just past the dot (5–6px) so neighbours don't overlap
+        pt.select(".wm-hit").attr("r", 8 * u); // just past my dots (6px; collaborators 3px) so neighbours don't overlap
         pt.select(".wm-pt-mine").attr("r", 6 * u);
-        pt.select(".wm-pt-collab").attr("r", 5 * u);
+        pt.select(".wm-pt-collab").attr("r", 3 * u); // smaller than my places (6) so they recede
         fanOut(u);
         pt.attr("transform", (d) => `translate(${xy[d.id][0]},${xy[d.id][1]})`);
+        const r = 3 * u; // half the size of the first version: quieter than my places
+        cf.attr("transform", (d) => `translate(${xy[d.id][0]},${xy[d.id][1]})`);
+        cf.select(".wm-hit").attr("r", 8 * u);
+        cf.select(".wm-conf-mark").attr("d", `M0,${-r}L${r},0L0,${r}L${-r},0Z`);
+        cf.select(".wm-conf-count").attr("x", 5 * u).attr("y", -3 * u);
         // Label on the left if another place sits just to the right, or near the right edge.
         pts.forEach((d) => {
           const [x, y] = xy[d.id];
@@ -229,6 +315,7 @@
         gLinks.selectAll("g").select(".wm-link").attr("d", (d) => curve(xy[d.from], xy[d.to]));
         gPath.selectAll("path").attr("d", (d) => curve(xy[d.from], xy[d.to], PATH_BEND));
         gLinks.selectAll("g").select(".wm-link-hit").attr("d", (d) => curve(xy[d.from], xy[d.to]));
+        gTrip.selectAll("path.is-drawn").attr("d", (d) => curve(xy[d.from], xy[d.to], TRIP_BEND)); // (a drawing one follows xy itself)
       };
       new ResizeObserver(scale).observe(svg.node());
       scale();
@@ -248,9 +335,29 @@
         .on("pointerenter focus", (e, d) => hoverOn(e.currentTarget, institutionTip(d), "institution", d.id))
         .on("pointerleave blur", hoverOff);
 
+      // A diamond selects its conference (the latest one there in this phase).
+      const pick = (d) => {
+        const here = d.confs.filter((c) => !latest || latest.phase === "all" || c.phase === latest.phase);
+        return (here.length ? here : d.confs).at(-1).id;
+      };
+      cf.on("click", (e, d) => {
+        e.stopPropagation();
+        clearTimeout(leaveTimer);
+        hideTip();
+        ctx.selectConference(pick(d));
+      })
+        .on("keydown", (e, d) => {
+          if (e.key === "Enter" || e.key === " ") {
+            e.preventDefault();
+            ctx.selectConference(pick(d));
+          }
+        })
+        .on("pointerenter focus", (e, d) => hoverOn(e.currentTarget, conferenceTip(d), "venue", d.id))
+        .on("pointerleave blur", hoverOff);
+
       svg.on("click", () => ctx.clearSelection());
 
-      return { pt, gLinks, gPath, xy, pts, scale };
+      return { pt, cf, gLinks, gPath, gTrip, gRing, xy, pts, venues, venueOf, scale };
     }
 
     // Quadratic curve between two points, bowed upward so lines read the same way.
@@ -272,13 +379,37 @@
     function emphasize() {
       if (!drawn || !current.sized) return;
       const s = latest || {};
-      const hit = (l, project, institution, link) =>
-        (project && l.projects.has(project)) || (institution && (l.from === institution || l.to === institution)) || (link && l.key === link);
+      const lit = [...hover.projects, ...flashing];
+      const hit = (l, projects, institution, link) =>
+        projects.some((id) => l.projects.has(id)) || (institution && (l.from === institution || l.to === institution)) || (link && l.key === link);
       const tagHit = (l) => s.tag && [...l.projects].some((id) => ctx.projById[id].tags.includes(s.tag));
       const dense = drawn.gLinks
         .selectAll(".wm-link")
-        .classed("is-dense", (l) => hit(l, hover.project, hover.institution, hover.link) || hit(l, s.project, s.institution, null) || tagHit(l))
+        .classed("is-dense", (l) => hit(l, lit, hover.institution, hover.link) || hit(l, [s.project].filter(Boolean), s.institution, null) || tagHit(l))
         .filter(".is-dense");
+
+      // A circle over the home place of each hovered project (or paper's projects), and of a
+      // just-revealed project that has no line to light up.
+      const lined = new Set(drawn.gLinks.selectAll(".wm-link").data().flatMap((l) => [...l.projects]));
+      const ringed = [...hover.projects, ...[...flashing].filter((id) => !lined.has(id))];
+      const homes = [...new Set(ringed.map((id) => ctx.projById[id]?.institution))].filter((id) => id && drawn.xy[id]);
+      const u = current.u;
+      const ring = drawn.gRing.selectAll("circle").data(homes, (d) => d);
+      ring.exit().interrupt().transition().duration(dur ? 150 : 0).attr("opacity", 0).remove();
+      ring
+        .enter()
+        .append("circle")
+        .attr("class", "wm-home-ring")
+        .attr("r", 6 * u)
+        .attr("opacity", 0)
+        .merge(ring)
+        .attr("cx", (d) => drawn.xy[d][0])
+        .attr("cy", (d) => drawn.xy[d][1])
+        .interrupt()
+        .transition()
+        .duration(dur ? 200 : 0)
+        .attr("r", 12 * u)
+        .attr("opacity", 1);
 
       // Collaborator labels: all of this phase's while a single phase is shown; under "All" only
       // what's hovered/selected.
@@ -286,43 +417,96 @@
       if (s.phase && s.phase !== "all") ctx.projectsIn(s.phase).forEach((p) => p.collaborator_institutions.forEach((id) => show.add(id)));
       dense.each((l) => show.add(l.from).add(l.to));
       [hover.institution, s.institution].forEach((id) => id && show.add(id));
-      [hover.project, s.project].forEach((id) => id && ctx.projById[id].collaborator_institutions.forEach((c) => show.add(c)));
+      [...lit, s.project].forEach((id) => id && ctx.projById[id].collaborator_institutions.forEach((c) => show.add(c)));
       placeLabels(show, new Set([hover.institution, s.institution].filter(Boolean)));
+
+      // Conferences tied to what's hovered (a project or paper, or the diamond itself) light up,
+      // with their dashed lines.
+      // (Only real hovering: a reveal flash mid build-up would light a line that hasn't drawn yet.)
+      const hotVenue = (v) => v.id === hover.venue || v.confs.some((c) => c.projects.some((id) => hover.projects.includes(id)));
+      drawn.cf.classed("is-hot", (v) => hotVenue(v) && shownVenues.has(v.id)); // (CSS brings a hot one to full strength)
+      const hotVenues = new Set(drawn.venues.filter(hotVenue).map((v) => v.id));
+      drawn.gTrip.selectAll("path").classed("is-hot", (d) => hotVenues.has(d.to) || d.conf === s.conference);
     }
 
-    // Put each collaborator label in the first free spot (right, left, above, below) that doesn't hit
-    // another label or a visible dot. Hovered/selected places go first and always get a label;
-    // anything else with no free spot is skipped.
+    // Put each collaborator label in the first free spot that doesn't hit another label or a visible
+    // dot: right next to it (right, left, above, below, then the diagonals), else further out with a
+    // leader line (whose path must be clear too). Hovered/selected places go first and always get a
+    // label; anything else with no free spot is skipped.
     function placeLabels(show, must) {
       const { pt, xy } = drawn;
       const u = current.u;
       const s = latest || {};
       const visibleCollab = new Set(s.phase && s.phase !== "all" ? ctx.projectsIn(s.phase).flatMap((p) => p.collaborator_institutions) : []);
-      const boxes = []; // placed label boxes and my labels
-      const dots = []; // [x, y, r] of visible marks
       const [, , vbW, vbH] = svg.attr("viewBox").split(" ").map(Number);
-      const overlaps = (b) =>
-        b[0] < 2 * u || b[2] > vbW - 2 * u || b[1] < 0 || b[3] > vbH || // stay inside the map
-        boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) ||
-        dots.some(([x, y, r]) => x + r > b[0] && x - r < b[2] && y + r > b[1] && y - r < b[3]);
+      const fixedBoxes = []; // my labels
+      const fixedDots = []; // [x, y, r] of visible marks
       pt.each(function (d) {
         if (d.mine) {
           const [x, y] = xy[d.id];
-          dots.push([x, y, 6 * u]);
+          fixedDots.push([x, y, 6 * u]);
           const w = this.querySelector(".wm-pt-label").getComputedTextLength();
           const x0 = d.labelLeft ? x - 9 * u - w : x + 10 * u;
-          boxes.push([x0, y - 7 * u, x0 + w, y + 6 * u]);
+          fixedBoxes.push([x0, y - 7 * u, x0 + w, y + 6 * u]);
         } else if (visibleCollab.has(d.id)) {
-          dots.push([...xy[d.id], 5 * u]);
+          fixedDots.push([...xy[d.id], 3 * u]);
         }
       });
+      // A spot `dist` away in direction `deg` (0 = right, -90 = up): which side the text hangs from,
+      // its box, where the text goes, and (for far spots) the leader line, all relative to the dot.
+      const spotAt = (x, y, w, h, deg, dist, leader) => {
+        const ux = Math.cos((deg * Math.PI) / 180);
+        const uy = Math.sin((deg * Math.PI) / 180);
+        const lx = ux * dist;
+        const ly = uy * dist;
+        let anchor, box, ty;
+        let tx = lx;
+        if (Math.abs(ux) > 0.35) {
+          anchor = ux > 0 ? "start" : "end";
+          box = ux > 0 ? [lx, ly - 6 * u, lx + w, ly + 5 * u] : [lx - w, ly - 6 * u, lx, ly + 5 * u];
+          ty = ly + 4 * u;
+        } else {
+          anchor = "middle";
+          box = uy < 0 ? [lx - w / 2, ly - h, lx + w / 2, ly] : [lx - w / 2, ly, lx + w / 2, ly + h];
+          ty = uy < 0 ? ly - 2 * u : ly + h - 2 * u;
+          // Slide a label above/below a place near the map's edge back inside it.
+          const shift = Math.max(0, 2 * u - (x + box[0])) - Math.max(0, x + box[2] - (vbW - 2 * u));
+          box = [box[0] + shift, box[1], box[2] + shift, box[3]];
+          tx += shift;
+        }
+        return {
+          anchor,
+          dx: tx,
+          dy: ty,
+          box: [x + box[0], y + box[1], x + box[2], y + box[3]],
+          leader: leader ? [ux * 7 * u, uy * 7 * u, lx - ux * 2 * u, ly - uy * 2 * u] : null, // starts just clear of its own dot
+        };
+      };
+      const NEAR = [-45, -135, 45, 135]; // diagonals, after right/left/above/below
+      const FAR = [0, 180, -45, -135, 45, 135, -90, 90, -25, -155, 25, 155];
+      const todo = pt.filter((d) => !d.mine && show.has(d.id)).nodes();
+      const width = new Map(todo.map((n) => [n, n.querySelector(".wm-pt-label-collab").getComputedTextLength()]));
       const order = (d) => (must.has(d.id) ? 0 : 1);
-      const placed = new Set();
-      pt.filter((d) => !d.mine && show.has(d.id))
-        .sort((a, b) => order(a) - order(b) || xy[a.id][1] - xy[b.id][1])
-        .each(function (d) {
-          const text = this.querySelector(".wm-pt-label-collab");
-          const w = text.getComputedTextLength();
+      const byY = (a, b) => order(a.__data__) - order(b.__data__) || xy[a.__data__.id][1] - xy[b.__data__.id][1];
+
+      // Greedy placement in the given order; returns node -> spot for the ones that found room.
+      const attempt = (nodes) => {
+        const boxes = [...fixedBoxes];
+        const dots = [...fixedDots];
+        const segs = []; // leader lines already drawn: [x1, y1, x2, y2]
+        const along = ([x1, y1, x2, y2], from = 0) => d3.range(from, 1.01, 0.1).map((k) => [x1 + (x2 - x1) * k, y1 + (y2 - y1) * k]);
+        const inBox = (px, py) => boxes.some((o) => px > o[0] && px < o[2] && py > o[1] && py < o[3]);
+        const onDot = (px, py) => dots.some(([x, y, r]) => Math.hypot(px - x, py - y) < r);
+        const overlaps = (b) =>
+          b[0] < 2 * u || b[2] > vbW - 2 * u || b[1] < 0 || b[3] > vbH || // stay inside the map
+          boxes.some((o) => b[0] < o[2] && b[2] > o[0] && b[1] < o[3] && b[3] > o[1]) ||
+          dots.some(([x, y, r]) => x + r > b[0] && x - r < b[2] && y + r > b[1] && y - r < b[3]) ||
+          segs.some((sg) => along(sg).some(([px, py]) => px > b[0] && px < b[2] && py > b[1] && py < b[3]));
+        const lineClear = (sg) => along(sg, 0.1).every(([px, py]) => !inBox(px, py) && !onDot(px, py));
+        const got = new Map();
+        nodes.forEach((node) => {
+          const d = node.__data__;
+          const w = width.get(node);
           const h = 11 * u;
           const [x, y] = xy[d.id];
           const ownDot = dots.findIndex(([dx, dy]) => dx === x && dy === y);
@@ -332,16 +516,40 @@
             { anchor: "end", dx: -8 * u, dy: 4 * u, box: [x - 8 * u - w, y - 6 * u, x - 8 * u, y + 5 * u] },
             { anchor: "middle", dx: 0, dy: -9 * u, box: [x - w / 2, y - 9 * u - h, x + w / 2, y - 8 * u] },
             { anchor: "middle", dx: 0, dy: 16 * u, box: [x - w / 2, y + 7 * u, x + w / 2, y + 7 * u + h] },
+            ...NEAR.map((deg) => spotAt(x, y, w, h, deg, 8 * u, false)),
+            ...[24, 38, 54, 72].flatMap((r) => FAR.map((deg) => spotAt(x, y, w, h, deg, r * u, true))),
           ];
-          let spot = spots.find((sp) => !overlaps(sp.box));
+          const abs = (l) => [x + l[0], y + l[1], x + l[2], y + l[3]];
+          let spot = spots.find((sp) => !overlaps(sp.box) && (!sp.leader || lineClear(abs(sp.leader))));
           if (!spot && must.has(d.id)) spot = spots[0];
           if (saved) dots.push(saved);
           if (!spot) return;
           boxes.push(spot.box);
-          placed.add(d.id);
-          d3.select(text).attr("text-anchor", spot.anchor).attr("x", spot.dx).attr("y", spot.dy);
+          if (spot.leader) segs.push(abs(spot.leader)); // later labels keep off it
+          got.set(node, spot);
         });
-      pt.classed("show-label", (d) => placed.has(d.id));
+        return got;
+      };
+
+      // Top to bottom first; if some are left out, try again with those placed first (a label boxed
+      // in by the map edge or a crowd has fewer options than its neighbours), and keep the better run.
+      let nodes = todo.sort(byY);
+      let best = attempt(nodes);
+      for (let i = 0; i < 3 && best.size < nodes.length; i++) {
+        const missed = nodes.filter((n) => !best.has(n));
+        nodes = [...missed.sort(byY), ...nodes.filter((n) => best.has(n))].sort((a, b) => order(a.__data__) - order(b.__data__));
+        const next = attempt(nodes);
+        if (next.size > best.size) best = next;
+      }
+      const placed = new Set();
+      best.forEach((spot, node) => {
+        const d = node.__data__;
+        placed.add(d.id);
+        d.leader = spot.leader;
+        d3.select(node).select(".wm-pt-label-collab").attr("text-anchor", spot.anchor).attr("x", spot.dx).attr("y", spot.dy);
+        if (spot.leader) d3.select(node).select(".wm-leader").attr("x1", spot.leader[0]).attr("y1", spot.leader[1]).attr("x2", spot.leader[2]).attr("y2", spot.leader[3]);
+      });
+      pt.classed("show-label", (d) => placed.has(d.id)).classed("has-leader", (d) => placed.has(d.id) && !!d.leader);
     }
 
     // --------------------------------------------------------------- tooltip
@@ -360,6 +568,17 @@
       tip.hidden = true;
     }
 
+    function conferenceTip(v) {
+      const s = latest || { phase: "all" };
+      const list = v.confs.filter((c) => s.phase === "all" || c.phase === s.phase);
+      return (list.length ? list : v.confs)
+        .map(
+          (c) => `<strong>${esc(c.name)}</strong><br><span class="wm-muted">${esc(ctx.confDates(c))} · ${esc(c.location)}</span>
+          <br>${esc(ctx.kindLabel(c.kind))}${c.title ? `: ${c.title}` : ""}`
+        )
+        .join("<br><br>");
+    }
+
     function institutionTip(i) {
       const s = latest || { phase: "all" };
       const mine = data.positions.filter((p) => p.institution === i.id);
@@ -376,7 +595,7 @@
     function update(state, instant = false) {
       if (!current.sized) drawn.scale();
       if (!current.sized) return 0; // hidden: work_map.js calls again when this tab is shown
-      const { pt, gLinks, gPath, xy } = drawn;
+      const { pt, cf, gLinks, gPath, gTrip, xy, venueOf } = drawn;
       const t = (sel) => sel.transition().duration(instant ? 0 : dur);
       const order = (id) => (id === "all" ? Infinity : phases.findIndex((p) => p.id === id));
       const cur = order(state.phase);
@@ -386,8 +605,11 @@
       // everything else dims.
       const placesOf = (p) => [p.institution, ...p.collaborator_institutions].filter(Boolean);
       let focusInst = null;
+      const conf = state.conference && (data.conferences || []).find((c) => c.id === state.conference);
       if (state.project) {
         focusInst = new Set(placesOf(ctx.projById[state.project]));
+      } else if (conf) {
+        focusInst = new Set(conf.projects.flatMap((id) => placesOf(ctx.projById[id])));
       } else if (state.institution) {
         focusInst = new Set([state.institution]);
         ctx.projectsIn(state.phase)
@@ -436,10 +658,11 @@
       // Each place's collaboration lines draw (and their rings appear as the lines arrive) before
       // the next place shows up. Other changes (selection, "All") just fade.
       // `busy` = how long the build-up takes, so the player can wait for it.
-      const seq = !!(dur && !instant && state.phase !== "all" && state.phase !== prevPhase);
+      const seq = !!(dur && !instant && !state.still && state.phase !== "all" && state.phase !== prevPhase);
       prevPhase = state.phase;
       if (seq) {
         pt.interrupt().style("opacity", 0);
+        cf.interrupt().style("opacity", 0); // conferences arrive last
         pt.select(".wm-pt-mine").interrupt().attr("r", 6 * current.u);
         gLinks.selectAll("g").interrupt().remove(); // every line draws again
         gPath.selectAll("path").interrupt().remove();
@@ -451,6 +674,17 @@
       const route = state.phase === "all" ? [] : [...new Set(here.map((p) => p.institution))].filter((id) => xy[id]);
       const steps = route.slice(1).map((to, i) => ({ key: `${state.phase}:${route[i]}>${to}`, from: route[i], to }));
 
+      // Conferences in this phase, and where each one's dashed line starts: the talk's project's home,
+      // else my main position at the time (not an internship), else my first place in the phase.
+      const confHere = confsOn ? ctx.conferencesIn(state.phase) : [];
+      const venueOn = new Set(confHere.map((c) => venueOf[c.id]));
+      const heldIn = (c) => {
+        const y = +c.date.slice(0, 4);
+        const p = here.find((p) => p.kind !== "internship" && p.start <= y && (p.end === "present" || y <= p.end));
+        return p && p.institution;
+      };
+      const tripFrom = (c) => c.projects.map((id) => ctx.projById[id]?.institution).find((id) => id && xy[id]) || [heldIn(c)].find((id) => id && xy[id]) || route[0];
+
       const POP = 450; // an internship popping in
       const LINE = 800; // one line drawing
       const RING = 300; // a collaborator ring fading in
@@ -459,6 +693,17 @@
       const STEP = 700; // the dotted line to my next place drawing
       const lineAt = {}; // line key → delay
       const stepAt = {}; // dotted line key → { draw, fade } delays
+      const TRIP = 700; // a dashed line to a conference drawing
+      const tripAt = {}; // conference id → when its line starts drawing
+      const venueAt = {}; // venue id → when its diamond pops
+      // Tempo: a place with few lines (collaborations + conferences) to draw plays faster, up to 2×;
+      // 8 or more play at full length. Each piece keeps the duration its place gave it.
+      const outOf = (id) => [...pairs.values()].filter((l) => l.from === id);
+      const tripsOf = (id) => confHere.filter((c) => tripFrom(c) === id);
+      const tempo = (id) => Math.min(1, Math.max(0.5, (outOf(id).length + tripsOf(id).length) / 8));
+      const lineDur = {}; // line key → ms
+      const tripDur = {}; // conference id → ms
+      const venuePop = {}; // venue id → ms its diamond takes to pop
       let busy = 0;
       if (seq) {
         const mainHere = new Set(here.filter((p) => p.kind !== "internship").map((p) => p.institution));
@@ -469,28 +714,52 @@
           fading = null;
         };
         route.forEach((id, k) => {
+          const sp = tempo(id); // scales every duration and gap at this place
           if (k) {
             // A dotted line runs from my previous place to this one, then this one appears.
-            const step = (stepAt[steps[k - 1].key] = { draw: T });
+            const step = (stepAt[steps[k - 1].key] = { draw: T, dur: STEP * sp });
             next(T);
-            T += STEP;
+            T += STEP * sp;
             fading = step;
           }
           const pop = !mainHere.has(id);
-          nodeAt[id] = { delay: T, pop };
-          const shown = T + (pop ? POP : dur);
-          const out = [...pairs.values()].filter((l) => l.from === id);
-          const gap = out.length > 1 ? Math.min(150, 1200 / (out.length - 1)) : 0; // many lines: start closer together
+          nodeAt[id] = { delay: T, pop, popDur: POP * sp };
+          const shown = T + (pop ? POP : dur) * sp;
+          const lead = 100 * sp; // the beat between the place appearing and its lines starting
+          const out = outOf(id);
+          const gap = (out.length > 1 ? Math.min(150, 1200 / (out.length - 1)) : 0) * sp; // many lines: start closer together
           out.forEach((l, i) => {
-            lineAt[l.key] = shown + 100 + i * gap;
-            const arrive = lineAt[l.key] + LINE * 0.7;
+            lineAt[l.key] = shown + lead + i * gap;
+            lineDur[l.key] = LINE * sp;
+            const arrive = lineAt[l.key] + LINE * sp * 0.7;
             if (!(l.to in ringAt) || arrive < ringAt[l.to]) ringAt[l.to] = arrive;
           });
-          if (out.length) next(shown + 100);
-          T = out.length ? shown + 100 + (out.length - 1) * gap + LINE + 150 : shown + 150;
+          // This place's conferences start with its collaboration lines (in date order; with many,
+          // closer together), each diamond popping as its line arrives.
+          const trips = tripsOf(id);
+          const tgap = (trips.length > 1 ? Math.min(250, 1500 / (trips.length - 1)) : 0) * sp;
+          trips.forEach((c, i) => {
+            tripAt[c.id] = shown + lead + i * tgap;
+            tripDur[c.id] = TRIP * sp;
+            const v = venueOf[c.id];
+            if (tripAt[c.id] + TRIP * sp < (venueAt[v] ?? Infinity)) {
+              venueAt[v] = tripAt[c.id] + TRIP * sp;
+              venuePop[v] = POP * sp;
+            }
+          });
+          if (out.length || trips.length) next(shown + lead);
+          const linesEnd = out.length ? shown + lead + (out.length - 1) * gap + LINE * sp : shown;
+          const tripsEnd = trips.length ? shown + lead + (trips.length - 1) * tgap + (TRIP + POP) * sp : shown;
+          T = Math.max(linesEnd, tripsEnd) + 150 * sp;
         });
         collabHere.forEach((id) => (ringAt[id] ??= T)); // collaborators with no line come in last
-        busy = Math.max(T, ...Object.values(ringAt).map((t) => t + RING));
+        // Any conference whose line starts somewhere off this phase's route comes in at the end.
+        confHere.filter((c) => !(c.id in tripAt)).forEach((c, i) => {
+          tripAt[c.id] = T + i * 150;
+          const v = venueOf[c.id];
+          venueAt[v] = Math.min(venueAt[v] ?? Infinity, tripAt[c.id] + TRIP);
+        });
+        busy = Math.max(T, ...Object.values(ringAt).map((t) => t + RING), ...Object.entries(tripAt).map(([c, t]) => t + (tripDur[c] ?? TRIP) + POP));
         next(T); // the last one fades as the remaining rings come in (or as the build-up ends)
       }
       pt.each(function (d) {
@@ -506,7 +775,7 @@
           .delay(delay)
           .duration(instant ? 0 : pop ? 150 : appearing && !d.mine ? RING : dur)
           .style("opacity", to);
-        if (pop) node.select(".wm-pt-mine").attr("r", 0).transition().delay(delay).duration(POP).ease(d3.easeBackOut.overshoot(2.5)).attr("r", 6 * current.u);
+        if (pop) node.select(".wm-pt-mine").attr("r", 0).transition().delay(delay).duration(slot.popDur ?? POP).ease(d3.easeBackOut.overshoot(2.5)).attr("r", 6 * current.u);
       });
       pt.style("pointer-events", null).filter((d) => target(d) === 0).style("pointer-events", "none").attr("tabindex", -1);
       pt.filter(function () {
@@ -536,7 +805,7 @@
             .attr("stroke-dashoffset", len)
             .transition()
             .delay(lineAt[d.key] ?? 0)
-            .duration(LINE)
+            .duration(lineDur[d.key] ?? LINE)
             .ease(d3.easeCubicInOut)
             .attr("stroke-dashoffset", 0)
             .on("end", () => line.attr("stroke-dasharray", null).attr("stroke-dashoffset", null));
@@ -544,6 +813,80 @@
       } else {
         t(entering).style("opacity", 1);
       }
+      // Conferences: diamonds in their phase (all of them under "All"). In a build-up each is reached
+      // by a dashed line from the place I worked from, drawn alongside that place's collaboration lines.
+      const focusProj = state.project ? [state.project] : null;
+      const confFocused = (c) =>
+        c.id === state.conference || (focusProj ? c.projects.some((id) => focusProj.includes(id)) : focusInst ? c.projects.some((id) => placesOf(ctx.projById[id]).some((i) => focusInst.has(i))) : false);
+      const venueTarget = (v) => (venueOn.has(v.id) ? dim(v.confs.some((c) => confHere.includes(c) && confFocused(c)), CONF_REST) : 0);
+      shownVenues = venueOn;
+      cf.each(function (d) {
+        const node = d3.select(this);
+        const to = venueTarget(d);
+        const from = +node.style("opacity");
+        const pop = seq && to > from && from === 0;
+        if (pop) {
+          // Lands at full strength, then settles back to its resting opacity.
+          node.transition().delay(venueAt[d.id] ?? 0).duration(150).style("opacity", 1).transition().delay(venuePop[d.id] ?? POP).duration(dur).style("opacity", to);
+        } else {
+          node
+            .transition()
+            .duration(instant ? 0 : dur)
+            .style("opacity", to);
+        }
+        if (pop) {
+          node
+            .select(".wm-conf-mark")
+            .attr("transform", "scale(0)")
+            .transition()
+            .delay(venueAt[d.id] ?? 0)
+            .duration(venuePop[d.id] ?? POP)
+            .ease(d3.easeBackOut.overshoot(2.5))
+            .attr("transform", "scale(1)");
+        }
+        const n = confHere.filter((c) => venueOf[c.id] === d.id).length;
+        node.select(".wm-conf-count").text(n > 1 ? n : "");
+      });
+      cf.style("pointer-events", (d) => (venueTarget(d) === 0 ? "none" : null)).attr("tabindex", (d) => (venueTarget(d) === 0 ? -1 : 0));
+      cf.classed("is-selected", (d) => !!conf && venueOf[conf.id] === d.id);
+
+      const trips =
+        state.phase === "all"
+          ? []
+          : confHere.map((c) => ({ key: `${state.phase}:${c.id}`, conf: c.id, from: tripFrom(c), to: venueOf[c.id] })).filter((l) => l.from && xy[l.from] && xy[l.to]);
+      if (seq) gTrip.selectAll("path").interrupt().remove();
+      const tripSel = gTrip.selectAll("path").data(trips, (d) => d.key);
+      tripSel.exit().interrupt().call((sel) => t(sel).style("opacity", 0).remove());
+      const tripping = tripSel
+        .enter()
+        .append("path")
+        .attr("class", "wm-trip")
+        .attr("d", (d) => curve(xy[d.from], xy[d.to], TRIP_BEND, seq ? 0 : 1)); // a build-up draws it in later
+      if (seq) {
+        tripping.style("opacity", 0).each(function (d) {
+          const at = tripAt[d.conf] ?? 0;
+          d3.select(this)
+            .transition()
+            .delay(at)
+            .duration(tripDur[d.conf] ?? TRIP)
+            .ease(d3.easeCubicInOut)
+            .on("start", function () {
+              this.style.opacity = 1;
+            })
+            .attrTween("d", () => (k) => curve(xy[d.from], xy[d.to], TRIP_BEND, k))
+            .on("end", function () {
+              this.classList.add("is-drawn"); // only now can hovering brighten it
+            })
+            .transition()
+            .delay(venuePop[d.to] ?? POP) // fades as the diamond lands
+            .duration(dur)
+            .style("opacity", TRIP_FAINT);
+        });
+      } else {
+        tripping.style("opacity", 0).classed("is-drawn", true);
+        t(tripping.merge(tripSel)).style("opacity", TRIP_FAINT);
+      }
+
       // Dotted lines between my places, in the order they came. Faint at rest; during the build-up
       // each one draws in at full strength and fades once the next thing starts.
       const trail = gPath.selectAll("path").data(steps, (d) => d.key);
@@ -555,14 +898,14 @@
           d3.select(this)
             .transition()
             .delay(at.draw)
-            .duration(STEP)
+            .duration(at.dur ?? STEP)
             .ease(d3.easeCubicInOut)
             .on("start", function () {
               this.style.opacity = 1;
             })
             .attrTween("d", () => (k) => curve(xy[d.from], xy[d.to], PATH_BEND, k))
             .transition()
-            .delay(Math.max(0, (at.fade ?? 0) - at.draw - STEP)) // counted from the end of the draw
+            .delay(Math.max(0, (at.fade ?? 0) - at.draw - (at.dur ?? STEP))) // counted from the end of the draw
             .duration(dur)
             .style("opacity", STEP_FAINT);
         });
@@ -573,13 +916,25 @@
 
       emphasize();
 
+      // When each project's card (and its papers) should show: as its first line starts drawing, or,
+      // with no lines, as its home place appears. work_map.js does the revealing.
+      const reveal = {};
+      if (seq) {
+        ctx.projectsIn(state.phase).forEach((p) => {
+          const starts = [...pairs.values()].filter((l) => l.projects.has(p.id) && l.key in lineAt).map((l) => lineAt[l.key]);
+          const home = nodeAt[p.institution];
+          if (starts.length) reveal[p.id] = Math.min(...starts);
+          else if (home) reveal[p.id] = home.delay;
+        });
+      }
+
       // Text alternative
       const mineHere = [...inPhase].map((id) => inst[id]?.short).filter(Boolean);
       const away = [...collabHere].filter((id) => !inPhase.has(id)).map((id) => inst[id]?.short).filter(Boolean);
       svg
         .select("desc")
         .text(`Map${state.phase === "all" ? "" : ` for ${ctx.phaseOf(state.phase).title}`}: my positions at ${mineHere.join(", ") || "none"}; collaborators at ${away.join(", ") || "no other institutions"}.${pairs.size ? ` Lines: ${[...pairs.values()].map((l) => `${inst[l.from].short} to ${inst[l.to].short}`).join(", ")}.` : ""}`);
-      return busy;
+      return seq ? { busy, reveal } : busy;
     }
 
     function linkTip(l) {
@@ -592,12 +947,23 @@
       ready: loaded, // settles once the map is drawn (or failed to load)
       // Returns how long (ms) the animations it just started will take.
       update(state) {
-        latest = { phase: state.phase, project: state.project, institution: state.institution, tag: state.tag, playing: state.playing };
+        latest = { phase: state.phase, project: state.project, institution: state.institution, conference: state.conference, tag: state.tag, playing: state.playing, still: state.still };
         return ready ? update(latest) : 0;
       },
-      // Called by work_map.js when a project card is hovered or focused (null when it leaves).
-      hover(projectId) {
-        hover.project = projectId;
+      // Called by work_map.js when a project card or a paper is hovered or focused (nothing when it leaves).
+      hover(projectId, projectIds) {
+        hover.projects = projectIds || (projectId ? [projectId] : []);
+        emphasize();
+      },
+      // Called as cards are revealed during a build-up: briefly light up what brought them in.
+      flash(projectIds) {
+        projectIds.forEach((id) => {
+          flashing.add(id);
+          setTimeout(() => {
+            flashing.delete(id);
+            emphasize();
+          }, 1100);
+        });
         emphasize();
       },
     };
