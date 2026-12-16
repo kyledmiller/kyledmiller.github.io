@@ -292,6 +292,8 @@ button.wm-tag:hover, button.wm-tag:focus-visible { border-color: var(--global-th
 /* ---- view tabs (Map | Topics) --------------------------------------------- */
 .wm-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--global-divider-color); margin-bottom: 0.6rem; }
 .wm-tab-count { flex: 0 0 auto; margin-left: auto; align-self: center; padding-left: 0.5rem; font-size: 0.8rem; color: var(--global-text-color-light); white-space: nowrap; }
+a.wm-tab-count { text-decoration: none; transition: color 0.15s; }
+a.wm-tab-count:hover, a.wm-tab-count:focus-visible { color: var(--global-theme-color); text-decoration: underline; }
 .wm-legend-count { color: var(--global-text-color-light); font-variant-numeric: tabular-nums; }
 .wm-tabs [role="tab"] {
   border: 0;
