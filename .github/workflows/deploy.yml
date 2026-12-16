@@ -27,6 +27,7 @@ jobs:
           value: ${{ github.repository }}
       - name: Install and Build 🔧
         run: |
+          sudo apt-get update -q && sudo apt-get install -y -q imagemagick # jekyll-imagemagick makes the responsive .webp images; without it they 404
           pip3 install --upgrade jupyter
           npm install -g mermaid.cli
           npm install -g purgecss
