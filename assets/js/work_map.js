@@ -175,6 +175,7 @@
     let started = false;
     const tabs = document.createElement("div");
     let projCount = null; // "10 projects", at the end of the tabs row (see renderCaption)
+    let helpBtn = null; // "How to explore", at the start of the row: opens a few lines of tips under the tabs
     if (views.length > 1) {
       try {
         active = views.find((v) => v.label === localStorage.getItem("wm-view")) || active;
@@ -197,9 +198,48 @@
         const top = cards.getBoundingClientRect().top + window.scrollY - (nav ? nav.offsetHeight : 0) - 12;
         window.scrollTo({ top, behavior: reduceMotion ? "auto" : "smooth" });
       });
+      // Tips: closed at first; once opened, they stay open on later visits until closed again.
+      // "Click"/"Hover" read "Tap" on touch screens (CSS, by whether the device can hover).
+      const touch = (mouse, finger) => `<span class="wm-mouse">${mouse}</span><span class="wm-touch">${finger}</span>`;
+      const help = document.createElement("div");
+      help.className = "wm-help";
+      help.id = "wm-help";
+      help.innerHTML = `<ul>
+          <li>${touch("Click on", "Tap")} a timeline segment above (All, B.S., PhD, Citrine) to view content from that phase.</li>
+          <li>${touch("Click on", "Tap")} a view mode tab (Map, Topic web, Topic timeline) to switch visualization.</li>
+          <li>${touch("Hover over", "Tap")} any place, line, topic, position, project or paper to show details and connections.</li>
+          <li>${touch("Click", "Tap")} one to see more details and related items. ${touch("Click", "Tap")} empty space to clear.</li>
+        </ul>`;
+      helpBtn = document.createElement("button");
+      helpBtn.type = "button";
+      helpBtn.className = "wm-help-btn";
+      helpBtn.setAttribute("aria-controls", help.id);
+      helpBtn.innerHTML = `<svg viewBox="0 0 16 16" width="14" height="14" aria-hidden="true"><circle cx="8" cy="8" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><circle cx="8" cy="4.8" r="1" fill="currentColor"/><path d="M8 7.2v4.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg><span class="wm-help-label">How to explore</span>`;
+      helpBtn.setAttribute("aria-label", "How to explore");
+      const showHelp = (open, remember) => {
+        help.hidden = !open;
+        helpBtn.setAttribute("aria-expanded", String(open));
+        if (remember) {
+          try {
+            localStorage.setItem("wm-help", open ? "open" : "closed");
+          } catch (err) {
+            /* storage blocked: it just won't be remembered */
+          }
+        }
+      };
+      let helpOpen = false;
+      try {
+        helpOpen = localStorage.getItem("wm-help") === "open";
+      } catch (err) {
+        /* storage blocked: start closed */
+      }
+      showHelp(helpOpen, false);
+      helpBtn.addEventListener("click", () => showHelp(help.hidden, true));
+      tabs.prepend(helpBtn); // at the far left, apart from the project count
       tabs.appendChild(projCount);
       new ResizeObserver(fitProjCount).observe(tabs);
       viewsEl.prepend(tabs);
+      tabs.after(help);
       views.forEach((v, i) => {
         v.panel.setAttribute("role", "tabpanel");
         v.panel.setAttribute("aria-labelledby", `wm-tab-${i}`);
@@ -210,7 +250,7 @@
         if (b) switchTo(views[tabButtons.indexOf(b)]);
       });
       tabs.addEventListener("keydown", (e) => {
-        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+        if ((e.key !== "ArrowLeft" && e.key !== "ArrowRight") || !e.target.closest("[role=tab]")) return;
         const i = views.indexOf(active);
         const j = (i + (e.key === "ArrowRight" ? 1 : views.length - 1)) % views.length;
         switchTo(views[j]);
@@ -233,7 +273,7 @@
       active = view;
       views.forEach((v, i) => {
         v.panel.hidden = v !== view;
-        const tab = tabs.children[i];
+        const tab = tabs.querySelectorAll("[role=tab]")[i];
         if (tab) {
           tab.setAttribute("aria-selected", String(v === view));
           tab.tabIndex = v === view ? 0 : -1;
@@ -279,10 +319,14 @@
         fitProjCount();
       }
     }
-    // The project count only shows when it fits beside the tabs (on the narrowest phones it doesn't).
+    // What follows the tabs gives way when the row is too narrow: first "How to explore" shrinks
+    // to its icon, then the project count goes (on the narrowest phones).
     function fitProjCount() {
+      const over = () => tabs.scrollWidth > tabs.clientWidth + 1;
       projCount.hidden = false;
-      projCount.hidden = tabs.scrollWidth > tabs.clientWidth + 1;
+      tabs.classList.remove("is-tight");
+      if (over()) tabs.classList.add("is-tight");
+      projCount.hidden = over();
     }
 
     // How full a phase button is, as a CSS width. `elapsed` defaults to the last tick's; the frame
@@ -921,8 +965,12 @@
     // Any click or key press in the work map first cancels it.
     if (!location.hash && !reduceMotion && views.length) {
       let touched = false;
-      root.addEventListener("pointerdown", () => (touched = true), { capture: true });
-      root.addEventListener("keydown", () => (touched = true), { capture: true });
+      // (Opening the tips doesn't count: they can be read while the tour plays.)
+      const cancel = (e) => {
+        if (!e.target.closest(".wm-help-btn, .wm-help")) touched = true;
+      };
+      root.addEventListener("pointerdown", cancel, { capture: true });
+      root.addEventListener("keydown", cancel, { capture: true });
       const first = views[0];
       Promise.race([Promise.resolve(first.ready).catch(() => {}), new Promise((r) => setTimeout(r, 3000))]).then(() => {
         if (touched || state.playing || state.phase !== "all") return;
