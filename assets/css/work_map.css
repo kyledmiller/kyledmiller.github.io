@@ -45,11 +45,12 @@
   padding: 0 0.6rem;
   cursor: pointer;
   line-height: 1;
+  transition: border-color 0.15s, box-shadow 0.15s;
 }
 .wm-phase:first-child .wm-seg { border-radius: 6px 0 0 6px; }
 .wm-phase:last-child .wm-seg { border-radius: 0 6px 6px 0; }
 .wm-seg.wm-all { border-radius: 6px; }
-.wm-seg-title { display: block; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
+.wm-seg-title { transition: color 0.15s; display: block; font-size: 0.85rem; font-weight: 600; white-space: nowrap; }
 .wm-seg[aria-pressed="true"] { z-index: 1; border-color: var(--global-theme-color); box-shadow: inset 0 0 0 1px var(--global-theme-color); }
 .wm-seg[aria-pressed="true"] .wm-seg-title { color: var(--global-theme-color); }
 .wm-seg:focus-visible { z-index: 2; }
@@ -71,6 +72,7 @@
 
 /* ---- caption ------------------------------------------------------------ */
 .wm-caption { margin: 0.75rem 0 0.5rem; }
+.wm-caption.is-empty { margin: 0 0 0.5rem; } /* only screen-reader text: no room taken */
 .wm-caption p { margin: 0.15rem 0 0; color: var(--global-text-color-light); font-size: 0.9rem; }
 
 /* ---- body: map + cards | detail ----------------------------------------- */
@@ -94,16 +96,16 @@
 .wm-inset-label { fill: var(--global-text-color-light); font-size: calc(0.75rem * var(--ut, var(--u))); }
 
 
-.wm-link { fill: none; stroke: var(--global-text-color-light); stroke-width: calc(1.5px * var(--u)); stroke-opacity: 0.35; stroke-linecap: round; transition: stroke-opacity 0.2s, stroke 0.2s; }
+.wm-link { fill: none; stroke: var(--global-text-color-light); stroke-width: calc(1.5px * var(--u)); stroke-opacity: 0.35; stroke-linecap: round; transition: stroke-opacity 0.2s, stroke 0.2s, stroke-width 0.2s; }
 .wm-link.is-dense { stroke: var(--global-text-color); stroke-opacity: 0.9; stroke-width: calc(2px * var(--u)); }
 .wm-legend .wm-link { stroke-opacity: 0.6; }
 .wm-link-hit { fill: none; stroke: transparent; stroke-width: calc(8px * var(--u)); cursor: pointer; }
 
 .wm-pt { cursor: pointer; outline: none; }
 .wm-hit { fill: transparent; }
-.wm-pt-mine { fill: var(--global-theme-color); stroke: var(--global-bg-color); stroke-width: calc(2px * var(--u)); }
+.wm-pt-mine { fill: var(--global-theme-color); stroke: var(--global-bg-color); stroke-width: calc(2px * var(--u)); transition: stroke 0.15s, stroke-width 0.15s; }
 /* Collaborators' rings sit back at 50% (the fill stays solid, so lines don't show through); full on hover/selection. */
-.wm-pt-collab { fill: var(--global-card-bg-color); stroke: var(--global-text-color-light); stroke-opacity: 0.5; stroke-width: calc(1.5px * var(--u)); transition: stroke-opacity 0.15s; }
+.wm-pt-collab { fill: var(--global-card-bg-color); stroke: var(--global-text-color-light); stroke-opacity: 0.5; stroke-width: calc(1.5px * var(--u)); transition: stroke-opacity 0.15s, stroke 0.15s, stroke-width 0.15s; }
 .wm-pt:hover .wm-pt-collab { stroke-opacity: 1; }
 .wm-pt.is-selected .wm-pt-mine, .wm-pt.is-selected .wm-pt-collab,
 .wm-pt:focus-visible .wm-pt-mine, .wm-pt:focus-visible .wm-pt-collab { stroke: var(--global-text-color); stroke-opacity: 1; stroke-width: calc(3px * var(--u)); }
@@ -180,14 +182,18 @@ button.wm-link:hover, button.wm-link:focus-visible { color: var(--global-theme-c
   color: var(--global-text-color);
   padding: 0.45rem 0.6rem;
   cursor: pointer;
-  transition: border-color 0.15s, transform 0.15s, opacity 0.3s;
+  transition: border-color 0.15s, transform 0.15s, opacity 0.3s, background-color 0.15s, box-shadow 0.15s, border-radius 0.15s;
 }
 .wm-card:hover { border-color: var(--global-theme-color); }
 /* A card's tags stay out of the way: they drop down from its bottom edge on hover or keyboard
    focus, over the cards below (the grid doesn't move). */
 .wm-card { position: relative; }
 .wm-card .wm-card-tags {
-  display: none;
+  display: flex;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-3px);
+  transition: opacity 0.15s, transform 0.15s, visibility 0s 0.15s;
   position: absolute; top: calc(100% - 4px); left: -1px; right: -1px;
   z-index: 5;
   margin: 0;
@@ -198,7 +204,7 @@ button.wm-link:hover, button.wm-link:focus-visible { color: var(--global-theme-c
   border-radius: 0 0 8px 8px;
   box-shadow: 0 6px 12px rgba(0, 0, 0, 0.12);
 }
-.wm-card:hover .wm-card-tags, .wm-card:focus-visible .wm-card-tags { display: flex; }
+.wm-card:hover .wm-card-tags, .wm-card:focus-visible .wm-card-tags { opacity: 1; visibility: visible; transform: none; transition: opacity 0.15s, transform 0.15s, visibility 0s; }
 .wm-card:hover, .wm-card:focus-visible { z-index: 5; border-bottom-left-radius: 0; border-bottom-right-radius: 0; }
 /* a hovered paper's projects */
 .wm-card.is-hot { border-color: var(--global-theme-color); background: color-mix(in srgb, var(--global-theme-color) 8%, var(--global-card-bg-color)); }
@@ -225,6 +231,7 @@ button.wm-tag:hover, button.wm-tag:focus-visible { border-color: var(--global-th
   flex-direction: column;
   gap: 0.75rem;
 }
+.wm-side > * { flex-shrink: 0; } /* the column scrolls; its cards keep their size (even while one eases to a new height) */
 
 .wm-pubs {
   border: 1px solid var(--global-divider-color);
@@ -269,7 +276,8 @@ button.wm-tag:hover, button.wm-tag:focus-visible { border-color: var(--global-th
 .wm-muted { color: var(--global-text-color-light); font-size: 0.82rem; }
 .wm-back { border: 0; background: none; color: var(--global-theme-color); padding: 0; font-size: 0.82rem; cursor: pointer; margin-bottom: 0.4rem; }
 
-.wm-pos { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0 -0.4rem; padding: 0.15rem 0.4rem; border-radius: 4px; transition: background-color 0.15s; }
+.wm-pos { display: flex; gap: 0.6rem; align-items: flex-start; margin: 0 -0.4rem; padding: 0.15rem 0.4rem; border-radius: 4px; transition: opacity 0.3s, transform 0.3s, background-color 0.15s; }
+.wm-pos.wm-wait { opacity: 0; transform: translateY(4px); visibility: hidden; } /* during a build-up: until its first project */
 .wm-pos.is-hot { background: color-mix(in srgb, var(--global-theme-color) 12%, transparent); } /* a hovered project's position */
 .wm-pos img { width: 1.8rem; height: 1.8rem; object-fit: contain; flex: 0 0 auto; margin-top: 0.1rem; }
 
@@ -277,12 +285,14 @@ button.wm-tag:hover, button.wm-tag:focus-visible { border-color: var(--global-th
 .wm-pub img { width: 3.2rem; height: 3.2rem; object-fit: cover; border-radius: 4px; border: 1px solid var(--global-divider-color); flex: 0 0 auto; }
 
 @media (prefers-reduced-motion: reduce) {
-  .wm-card, .wm-fill { transition: none !important; }
+  .wm-card, .wm-fill, .wm-card .wm-card-tags { transition: none !important; }
   .wm-cards.wm-enter .wm-card { opacity: 1; transform: none; }
 }
 
 /* ---- view tabs (Map | Topics) --------------------------------------------- */
 .wm-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--global-divider-color); margin-bottom: 0.6rem; }
+.wm-tab-count { flex: 0 0 auto; margin-left: auto; align-self: center; padding-left: 0.5rem; font-size: 0.8rem; color: var(--global-text-color-light); white-space: nowrap; }
+.wm-legend-count { color: var(--global-text-color-light); font-variant-numeric: tabular-nums; }
 .wm-tabs [role="tab"] {
   border: 0;
   border-bottom: 2px solid transparent;
@@ -291,8 +301,10 @@ button.wm-tag:hover, button.wm-tag:focus-visible { border-color: var(--global-th
   color: var(--global-text-color-light);
   padding: 0.3rem 0.75rem;
   font-size: 0.88rem;
+  white-space: nowrap; /* the project count gives way first (work_map.js fitProjCount) */
   cursor: pointer;
 }
+@media (max-width: 575.98px) { .wm-tabs [role="tab"] { padding: 0.3rem 0.5rem; } } /* room for the project count */
 .wm-tabs [role="tab"][aria-selected="true"] { color: var(--global-theme-color); border-bottom-color: var(--global-theme-color); font-weight: 600; }
 .wm-tabs [role="tab"]:focus-visible { outline: 2px solid var(--global-theme-color); outline-offset: -2px; }
 
@@ -309,10 +321,10 @@ button.wm-tag:hover, button.wm-tag:focus-visible { border-color: var(--global-th
 .wm-tl-group { fill: var(--global-text-color-light); font-size: 12px; font-weight: 500; }
 .wm-tl-stripe { fill: var(--global-text-color); fill-opacity: 0.03; }
 .wm-tl-rule { stroke: var(--global-text-color); stroke-opacity: 0.15; stroke-width: 1px; }
-.wm-tl-tag { fill: var(--global-text-color); font-size: 12px; pointer-events: none; }
+.wm-tl-tag { fill: var(--global-text-color); font-size: 12px; pointer-events: none; paint-order: stroke; stroke: var(--global-bg-color); stroke-width: 3px; stroke-linejoin: round; } /* halo: readable over a bar */
 .wm-tl-tag.is-hot { font-weight: 600; }
 .wm-tl-frame svg.is-compact .wm-tl-tag { font-size: 11px; } /* phones; work_map_topics.js wraps long names to fit */
-.wm-tl-rowbg { fill: var(--global-theme-color); opacity: 0; pointer-events: none; }
+.wm-tl-rowbg { fill: var(--global-theme-color); opacity: 0; pointer-events: none; transition: opacity 0.15s; }
 .wm-tl-rowbg.is-hover { opacity: 0.05; }
 .wm-tl-rowbg.is-selected { opacity: 0.11; }
 .wm-tbar { fill: var(--global-theme-color); pointer-events: none; transition: fill-opacity 0.2s; }
@@ -329,10 +341,10 @@ html.transition .wm-tl svg * { transition: none !important; }
 .wm-web-frame { position: relative; }
 .wm-web-frame > svg { display: block; width: 100%; height: auto; overflow: visible; }
 .wm-wc rect { fill: var(--global-text-color); fill-opacity: 0.035; }
-.wm-wc text { fill: var(--global-text-color); font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; }
+.wm-wc text { fill: var(--global-text-color); font-size: 12.5px; font-weight: 700; letter-spacing: 0.08em; transition: opacity 0.4s; }
 .wm-wc.is-empty text { opacity: 0.4; }
 .wm-wg rect { fill: var(--global-card-bg-color); stroke: var(--global-divider-color); stroke-width: 1px; }
-.wm-wg text { fill: var(--global-text-color-light); font-size: 11px; font-weight: 600; letter-spacing: 0.02em; }
+.wm-wg text { fill: var(--global-text-color-light); font-size: 11px; font-weight: 600; letter-spacing: 0.02em; transition: opacity 0.4s; }
 .wm-wg.is-empty text { opacity: 0.45; }
 .wm-we { fill: none; stroke: var(--global-text-color-light); stroke-opacity: 0.35; stroke-linecap: round; transition: stroke-opacity 0.2s, stroke 0.2s; }
 .wm-we.is-hot { stroke: var(--global-theme-color); stroke-opacity: 0.85; }
@@ -394,7 +406,7 @@ html.transition .wm-web svg * { transition: none !important; }
     position: relative;
     width: auto;
     margin: 0.4rem 0 0.75rem;
-    min-height: 8rem;
+    min-height: 6.5rem; /* the rows beside it set its height; below this it would be a thin strip */
   }
   .post.has-side-image .post-header-image figure,
   .post.has-side-image .post-header-image picture { position: absolute; inset: 0; margin: 0; }
@@ -473,7 +485,7 @@ html.transition .wm-web svg * { transition: none !important; }
 .wm-trip.is-hot.is-drawn { stroke-width: calc(2.25px * var(--u)); opacity: 1 !important; }
 
 /* legend entry doubles as the show/hide switch */
-.wm-legend-toggle { display: inline-flex; align-items: center; gap: 0.3rem; border: 0; background: none; padding: 0; font: inherit; color: var(--global-text-color); cursor: pointer; } /* matches the other legend labels */
+.wm-legend-toggle { display: inline-flex; align-items: center; gap: 0.3rem; border: 0; background: none; padding: 0; font: inherit; color: var(--global-text-color); cursor: pointer; transition: opacity 0.15s, color 0.15s; } /* matches the other legend labels */
 .wm-legend-toggle .wm-conf-mark { stroke-width: 1.5px; }
 .wm-legend-toggle[aria-pressed="false"] { opacity: 0.45; text-decoration: line-through; }
 .wm-legend-toggle:hover, .wm-legend-toggle:focus-visible { color: var(--global-conference-color); outline: none; }
@@ -487,3 +499,17 @@ html.transition .wm-web svg * { transition: none !important; }
 .wm-abstract summary { cursor: pointer; color: var(--global-text-color-light); }
 .wm-abstract summary:hover { color: var(--global-conference-color); }
 .wm-abstract p { margin: 0.4rem 0 0; line-height: 1.45; }
+
+/* ---- fade-ins ----------------------------------------------------------- */
+/* Things that would otherwise pop in fade instead. An element going from display:none (the hidden
+   attribute) to shown, or newly inserted, replays its animation, so no script is needed. */
+@keyframes wm-in { from { opacity: 0; } }
+/* A phase change: the cards, Positions and Publications fade out quickly before changing. */
+.wm-cards, .wm-detail, .wm-pubs { transition: opacity 0.2s; }
+.wm-cards.wm-out, .wm-detail.wm-out, .wm-pubs.wm-out { opacity: 0; transition: opacity 0.18s ease-in; }
+@media (prefers-reduced-motion: no-preference) {
+  .wm-view:not([hidden]) { animation: wm-in 0.25s ease-out; } /* switching tabs */
+  .wm-detail > * { animation: wm-in 0.2s ease-out; } /* the side panel's content changing */
+  .wm-pubs:not([hidden]), .wm-pubs > * { animation: wm-in 0.2s ease-out; }
+  .wm-tip:not([hidden]) { animation: wm-in 0.12s ease-out; } /* tooltips */
+}

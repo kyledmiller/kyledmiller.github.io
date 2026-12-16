@@ -19,6 +19,8 @@
   const STEP = 320; // between projects during playback
   const POP = 400; // a tag popping in
   const LINE = 500; // a link drawing
+  const OUT = 250; // what was showing fading out before a build-up
+  const MOVE = 400; // phones: boxes and topics sliding to a new phase's layout
   const FADE = 400;
   const LABEL_GAP = 12; // node edge → label baseline
 
@@ -148,7 +150,8 @@
     // in centred rows, ordered so tags linked to columns on the right sit to the right (and vice
     // versa), which keeps lines from crossing. In a compact layout showing one phase, a group with
     // none of that phase's topics shrinks to its name, and a category with none to its title.
-    function layout(force = false) {
+    // animate: slide to the new layout (a phone's re-pack for a phase change) rather than jump.
+    function layout(force = false, animate = false) {
       const W = frame.clientWidth;
       if (!W) return false; // hidden tab: wait until shown
       if (ready && !force && Math.abs(W - laidOutAt) < 8) return true; // small resize: keep the layout
@@ -295,17 +298,46 @@
         });
       }
 
-      cat.select("rect").attr("x", (c) => c.x0).attr("y", (c) => c.y0).attr("width", (c) => c.x1 - c.x0).attr("height", (c) => c.y1 - c.y0);
-      cat.select("text").attr("x", (c) => c.x0 + CP + 2).attr("y", (c) => c.headY);
-      hull.style("display", (g) => (g.hidden ? "none" : null));
-      hull.select("rect").attr("x", (g) => g.x0).attr("y", (g) => g.y0).attr("width", (g) => g.x1 - g.x0).attr("height", (g) => g.y1 - g.y0);
-      hull.select("text").attr("x", (g) => g.x0 + 8).attr("y", (g) => g.textY);
+      // Boxes, topics and the chart's height slide to the new layout; groups folding away fade
+      // first. Lines would have to be re-curved every frame to follow, so instead they fade out,
+      // jump while unseen, and fade back once everything has arrived.
+      const move = (sel) => (animate ? sel.interrupt("layout").transition("layout").duration(MOVE).ease(d3.easeCubicInOut) : sel.interrupt("layout"));
+      move(cat.select("rect")).attr("x", (c) => c.x0).attr("y", (c) => c.y0).attr("width", (c) => c.x1 - c.x0).attr("height", (c) => c.y1 - c.y0);
+      move(cat.select("text")).attr("x", (c) => c.x0 + CP + 2).attr("y", (c) => c.headY);
+      hull.interrupt("layout");
+      if (animate) {
+        hull.filter((g) => !g.hidden).style("display", null).transition("layout").duration(MOVE).style("opacity", 1);
+        hull
+          .filter((g) => g.hidden)
+          .transition("layout")
+          .duration(MOVE / 2)
+          .style("opacity", 0)
+          .on("end", function () { this.style.display = "none"; });
+      } else hull.style("display", (g) => (g.hidden ? "none" : null)).style("opacity", null);
+      move(hull.select("rect")).attr("x", (g) => g.x0).attr("y", (g) => g.y0).attr("width", (g) => g.x1 - g.x0).attr("height", (g) => g.y1 - g.y0);
+      move(hull.select("text")).attr("x", (g) => g.x0 + 8).attr("y", (g) => g.textY);
 
-      node.attr("transform", (n) => `translate(${n.x},${n.y})`);
-      link.selectAll("path").attr("d", (l) => curve(l.source, l.target));
+      move(node).attr("transform", (n) => `translate(${n.x},${n.y})`);
+      const reshape = () => link.selectAll("path").attr("d", (l) => curve(l.source, l.target));
+      gLinks.interrupt("layout");
+      if (animate) {
+        gLinks
+          .transition("layout")
+          .duration(120)
+          .style("opacity", 0)
+          .on("end", reshape)
+          .transition()
+          .delay(MOVE - 120)
+          .duration(150)
+          .style("opacity", 1);
+      } else {
+        reshape();
+        gLinks.style("opacity", null);
+      }
 
       const bottom = d3.max(cats, (c) => c.y1) + 2;
-      svg.attr("viewBox", `0 -2 ${W} ${bottom + 2}`).attr("width", W).attr("height", bottom + 2);
+      svg.attr("width", W);
+      move(svg).attr("viewBox", `0 -2 ${W} ${bottom + 2}`).attr("height", bottom + 2);
       return true;
     }
 
@@ -450,7 +482,8 @@
     // ---------------------------------------------------------------- update
 
     function update(state, instant = false) {
-      if (compact && state.phase !== layoutPhase) layout(true); // room for this phase's topics only
+      const repack = compact && state.phase !== layoutPhase && !instant && !!dur;
+      if (compact && state.phase !== layoutPhase) layout(true, repack); // room for this phase's topics only
       const cur = state.phase === "all" ? Infinity : phaseIdx(state.phase);
       const status = (ph) => (state.phase === "all" || ph === state.phase ? "current" : phaseIdx(ph) < cur ? "past" : "future");
       const best = (ps) => {
@@ -462,43 +495,51 @@
       const LINK = { current: 1, past: 0, future: 0 };
 
       // Playback: one project at a time, in date order, lights its tags and draws its links.
+      // Starting afresh (from All, or Play replaying this phase), what's showing fades out
+      // quickly (OUT ms) and the phase builds up from nothing after it.
+      node.interrupt("out");
+      link.interrupt("out");
       const seq = !!(state.playing && dur && !instant && state.phase !== "all");
-      if (seq && prevPhase === "all") {
-        node.interrupt().style("opacity", 0);
-        link.interrupt().style("opacity", 0);
-      }
+      const clear = seq && (prevPhase === "all" || !!state.fresh);
+      const T0 = Math.max(clear ? OUT : 0, repack ? MOVE : 0); // after the fade-out and the re-pack
       prevPhase = state.phase;
       const queue = ctx.projectsIn(state.phase).slice().sort((a, b) => a.start - b.start || String(a.end).localeCompare(String(b.end)));
       const nodeAt = {};
       const linkAt = {};
       if (seq) {
         queue.forEach((p, i) => {
-          const t = i * STEP;
+          const t = T0 + i * STEP;
           p.tags.forEach((tag) => (nodeAt[tag] ??= t));
           links.forEach((l) => {
             if (l.projects.includes(p)) linkAt[l.key] ??= t + POP / 2;
           });
         });
       }
-      const busy = seq && queue.length ? (queue.length - 1) * STEP + POP / 2 + LINE : 0;
+      const busy = seq ? T0 + (queue.length ? (queue.length - 1) * STEP + POP / 2 + LINE : 0) : 0;
+      // A change that waits `delay` ms (the build-up's own timing) before it applies.
+      const later = (sel, delay, fn) => sel.transition().delay(delay).duration(0).on("start", function () { fn(d3.select(this)); });
 
       node.each(function (n) {
         const g = d3.select(this);
         const to = NODE[best(n.projects)];
-        const from = +g.style("opacity");
+        const pops = seq && to > 0 && n.tag in nodeAt;
+        if (clear && pops) g.transition("out").duration(OUT).style("opacity", 0);
+        const from = clear && pops ? 0 : +g.style("opacity");
         g.interrupt().style("pointer-events", to > 0 ? null : "none").attr("tabindex", to > 0 ? 0 : -1);
         const dot = g.select(".wm-wn-dot").interrupt().attr("r", n.r);
-        if (seq && to > from && n.tag in nodeAt) {
+        const text = g.select("text").interrupt();
+        if (pops && to > from) {
           const delay = nodeAt[n.tag];
           if (from === 0) {
-            g.style("opacity", 1);
-            dot.attr("r", 0).transition().delay(delay).duration(POP).ease(d3.easeBackOut.overshoot(2)).attr("r", n.r);
-            g.select("text").style("opacity", 0).transition().delay(delay).duration(POP).style("opacity", 1);
+            // Nothing changes until its turn (so a fade-out runs undisturbed), then it pops in.
+            later(g, delay, (s) => s.style("opacity", 1));
+            later(dot, delay, (s) => s.attr("r", 0)).transition().duration(POP).ease(d3.easeBackOut.overshoot(2)).attr("r", n.r);
+            later(text, delay, (s) => s.style("opacity", 0)).transition().duration(POP).style("opacity", 1);
           } else {
             g.transition().delay(delay).duration(250).style("opacity", to);
           }
         } else {
-          g.select("text").interrupt().style("opacity", null);
+          text.style("opacity", null);
           g.transition().duration(instant ? 0 : dur).style("opacity", to);
         }
       });
@@ -506,17 +547,20 @@
       link.each(function (l) {
         const g = d3.select(this);
         const to = LINK[best(l.projects)];
-        const from = +g.style("opacity");
+        const draws = seq && to > 0 && l.key in linkAt;
+        if (clear && draws) g.transition("out").duration(OUT).style("opacity", 0);
+        const from = clear && draws ? 0 : +g.style("opacity");
         g.interrupt().style("pointer-events", to > 0 ? null : "none");
         const line = g.select(".wm-we").interrupt().attr("stroke-dasharray", null).attr("stroke-dashoffset", null);
-        if (seq && to > from && l.key in linkAt) {
-          const len = line.node().getTotalLength();
-          g.style("opacity", 1);
-          line
-            .attr("stroke-dasharray", `${len} ${len}`)
-            .attr("stroke-dashoffset", len)
+        if (draws && to > from) {
+          const delay = linkAt[l.key];
+          later(g, delay, (s) => s.style("opacity", 1));
+          // measured at its turn: a phone's re-pack only reshapes the lines once it's under way
+          later(line, delay, (s) => {
+            const len = s.node().getTotalLength();
+            s.attr("stroke-dasharray", `${len} ${len}`).attr("stroke-dashoffset", len);
+          })
             .transition()
-            .delay(linkAt[l.key])
             .duration(LINE)
             .ease(d3.easeCubicInOut)
             .attr("stroke-dashoffset", 0)
@@ -534,14 +578,15 @@
       svg
         .select("desc")
         .text(`Topic web${state.phase === "all" ? "" : ` for ${ctx.phaseOf(state.phase).title}`}: ${on.join(", ") || "no topics"}. Lines join topics used together in a project.`);
-      return busy;
+      // When each project shows (its tags light up), so its card and papers can come in with it.
+      return seq ? { busy, reveal: Object.fromEntries(queue.map((p, i) => [p.id, T0 + i * STEP])) } : busy;
     }
 
     return {
       label: "Topic web",
       // Returns how long (ms) the animations it just started will take.
       update(state) {
-        latest = { phase: state.phase, project: state.project, institution: state.institution, tag: state.tag, playing: state.playing };
+        latest = { phase: state.phase, project: state.project, institution: state.institution, tag: state.tag, playing: state.playing, fresh: state.fresh };
         if (!ready && layout()) ready = true; // just shown: lay out now, so this update can animate
         return ready ? update(latest, !!state.instant) : 0;
       },

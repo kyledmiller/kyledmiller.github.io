@@ -56,9 +56,9 @@
     };
 
     // --------------------------------------------------------------- state
-    // still: the visitor pressed Pause, so phase and tab changes just show the result (no build-up,
-    // no autoplay) until they press Play again.
-    const state = { phase: "all", project: null, institution: null, conference: null, tag: null, playing: false, still: false, elapsed: 0, dwell: HOLD_MS };
+    // still: the visitor pressed Pause or picked a phase or project themselves, so phase and tab
+    // changes just show the result (no build-up, no autoplay) until they press Play again.
+    const state = { phase: "all", project: null, institution: null, conference: null, tag: null, playing: false, still: false, fresh: false, elapsed: 0, dwell: HOLD_MS };
     let timer = null;
     let lastTick = 0;
     // Progress fill on the phase buttons, only while playing: phases already played stay full and
@@ -174,6 +174,7 @@
     let active = views[0] || null;
     let started = false;
     const tabs = document.createElement("div");
+    let projCount = null; // "10 projects", at the end of the tabs row (see renderCaption)
     if (views.length > 1) {
       try {
         active = views.find((v) => v.label === localStorage.getItem("wm-view")) || active;
@@ -186,12 +187,17 @@
       tabs.innerHTML = views
         .map((v, i) => `<button type="button" role="tab" id="wm-tab-${i}" aria-controls="wm-view-${i}">${esc(v.label || `View ${i + 1}`)}</button>`)
         .join("");
+      projCount = document.createElement("span");
+      projCount.className = "wm-tab-count";
+      projCount.setAttribute("aria-hidden", "true"); // the caption says it to screen readers
+      tabs.appendChild(projCount);
+      new ResizeObserver(fitProjCount).observe(tabs);
       viewsEl.prepend(tabs);
       views.forEach((v, i) => {
         v.panel.setAttribute("role", "tabpanel");
         v.panel.setAttribute("aria-labelledby", `wm-tab-${i}`);
       });
-      const tabButtons = [...tabs.children];
+      const tabButtons = [...tabs.querySelectorAll("[role=tab]")];
       tabs.addEventListener("click", (e) => {
         const b = e.target.closest("[role=tab]");
         if (b) switchTo(views[tabButtons.indexOf(b)]);
@@ -252,11 +258,24 @@
       const ph = phaseOf(state.phase);
       const c = counts(state.phase);
       const heading = state.phase === "all" ? "Everything so far" : ph.title;
-      // No visible heading (the phase buttons already name the phase); screen readers still hear it.
+      const tally = `${plural(c.projects, "project")}, ${plural(c.publications, "paper")}${c.conferences ? `, ${plural(c.conferences, "conference")}` : ""}`;
+      // Nothing visible here (the phase buttons name the phase; each count sits by what it counts:
+      // projects at the end of the tabs row, papers on the Publications card, conferences in the
+      // map's legend); screen readers still hear it all.
       caption.innerHTML = `
-        <span class="sr-only">${esc(heading)}, ${esc(years(ph))}.</span>
-        <p>${plural(c.projects, "project")} · ${plural(c.publications, "paper")}${c.conferences ? ` · ${plural(c.conferences, "conference")}` : ""}</p>
+        <span class="sr-only">${esc(heading)}, ${esc(years(ph))}: ${esc(tally)}.</span>
+        ${projCount ? "" : `<p>${plural(c.projects, "project")}</p>`}
         ${ph.summary ? `<p>${esc(ph.summary)}</p>` : ""}`;
+      caption.classList.toggle("is-empty", !caption.querySelector("p"));
+      if (projCount) {
+        projCount.textContent = plural(c.projects, "project");
+        fitProjCount();
+      }
+    }
+    // The project count only shows when it fits beside the tabs (on the narrowest phones it doesn't).
+    function fitProjCount() {
+      projCount.hidden = false;
+      projCount.hidden = tabs.scrollWidth > tabs.clientWidth + 1;
     }
 
     // How full a phase button is, as a CSS width. `elapsed` defaults to the last tick's; the frame
@@ -345,6 +364,11 @@
     const waiting = (id) => !!staged && staged.at[id] > performance.now() + 20;
     function applyStage() {
       cards.querySelectorAll(".wm-card").forEach((c) => c.parentElement.classList.toggle("wm-wait", waiting(c.dataset.project)));
+      // A position comes in with the first of its projects.
+      detail.querySelectorAll("li.wm-pos[data-position]").forEach((li) => {
+        const its = projectsIn(state.phase).filter((p) => p.position === li.dataset.position);
+        li.classList.toggle("wm-wait", its.length > 0 && its.every((p) => waiting(p.id)));
+      });
       let shown = 0;
       pubsCard.querySelectorAll("li[data-projects]").forEach((li) => {
         const wait = li.dataset.projects.split(" ").every(waiting);
@@ -355,11 +379,13 @@
       if (count) count.textContent = shown; // counts up as papers arrive
     }
 
+    let lastDetail = null;
     function renderDetail() {
       const p = state.project && projById[state.project];
       const i = state.institution && inst[state.institution];
       const c = state.conference && confById[state.conference];
-      detail.innerHTML = p ? projectDetail(p) : i ? institutionDetail(i) : c ? conferenceDetail(c) : state.tag ? tagDetail(state.tag) : phaseDetail(state.phase);
+      const html = p ? projectDetail(p) : i ? institutionDetail(i) : c ? conferenceDetail(c) : state.tag ? tagDetail(state.tag) : phaseDetail(state.phase);
+      if (html !== lastDetail) detail.innerHTML = lastDetail = html; // unchanged: leave it (no fade)
       renderPubs(!p && !i && !c && !state.tag);
     }
 
@@ -532,12 +558,13 @@
       // Publication titles are inserted as HTML on purpose: the build turns LaTeX subscripts into <sub>.
     }
 
-    function render({ cardsToo = true } = {}) {
+    // smooth (a phase change): the cards, Positions and Publications fade out, change unseen, and
+    // fade back in while their boxes ease to their new heights (see smoothSwap).
+    function render({ cardsToo = true, smooth = false } = {}) {
+      const swap = smooth && started && !reduceMotion;
+      if (!swap) flushSwap();
       renderSegs();
       renderCaption();
-      if (cardsToo) renderCards();
-      else cards.querySelectorAll(".wm-card").forEach((c) => c.setAttribute("aria-current", String(c.dataset.project === state.project)));
-      renderDetail();
       // Views report how long their animations take; the player waits for the one on screen.
       // Hidden views are kept in sync without playing their animations.
       started = true;
@@ -547,8 +574,67 @@
         const r = updateView(v, v === active ? state : { ...state, playing: false });
         if (v === active) [busy, reveal] = [r.busy, r.reveal || null];
       });
-      if (cardsToo) stage(reveal, busy); // no schedule: everything shows (with the usual fade)
+      const side = (late = 0) => {
+        if (cardsToo) renderCards();
+        else cards.querySelectorAll(".wm-card").forEach((c) => c.setAttribute("aria-current", String(c.dataset.project === state.project)));
+        renderDetail();
+        // no schedule: everything shows (with the usual fade). Swapped late, the schedule is that much nearer.
+        const sooner = reveal && Object.fromEntries(Object.entries(reveal).map(([id, ms]) => [id, Math.max(0, ms - late)]));
+        if (cardsToo) stage(sooner, Math.max(0, busy - late));
+      };
+      if (swap) smoothSwap([cards, detail, pubsCard], () => side(SWAP_OUT));
+      else side();
       return busy;
+    }
+
+    // Fade out, change, fade in at the new height. A change asked for while one is waiting replaces
+    // it (so a phase that's skipped through never shows); anything else finishes it at once.
+    const SWAP_OUT = 180;
+    let pendingSwap = null;
+    function smoothSwap(els, update) {
+      if (pendingSwap) {
+        pendingSwap.update = update;
+        return;
+      }
+      const from = new Map();
+      els.forEach((el) => {
+        if (el.hidden || !el.offsetParent) return;
+        from.set(el, el.getBoundingClientRect().height);
+        el.wmSwap = null;
+        el.style.height = el.style.overflow = el.style.transition = ""; // a height still easing: from where it is
+        el.classList.add("wm-out");
+      });
+      pendingSwap = { update, timer: setTimeout(flushSwap, SWAP_OUT) };
+      pendingSwap.from = from;
+      pendingSwap.els = els;
+    }
+    function flushSwap() {
+      if (!pendingSwap) return;
+      const { update, timer, from, els } = pendingSwap;
+      pendingSwap = null;
+      clearTimeout(timer);
+      update();
+      els.forEach((el) => {
+        el.classList.remove("wm-out");
+        const h0 = from.get(el);
+        if (h0 == null || el.hidden) return;
+        const h1 = el.getBoundingClientRect().height;
+        if (Math.abs(h1 - h0) < 1) return;
+        el.style.height = `${h0}px`;
+        el.style.overflow = "hidden";
+        void el.offsetHeight; // start from the old height
+        el.style.transition = "height 0.3s ease, opacity 0.2s";
+        el.style.height = `${h1}px`;
+        const token = (el.wmSwap = {}); // a later swap takes the element over
+        const done = () => {
+          clearTimeout(t);
+          el.removeEventListener("transitionend", end);
+          if (el.wmSwap === token) el.style.height = el.style.overflow = el.style.transition = "";
+        };
+        const end = (e) => e.target === el && e.propertyName === "height" && done();
+        const t = setTimeout(done, 450);
+        el.addEventListener("transitionend", end);
+      });
     }
 
     // One view failing shouldn't stop the others (or the cards and detail panel).
@@ -565,20 +651,24 @@
 
     // ------------------------------------------------------------- actions
     function setPhase(id, { fromPlayback = false } = {}) {
-      if (!fromPlayback) pause();
+      if (!fromPlayback) {
+        pause();
+        state.still = true; // picked by hand: show the phase finished, don't build it up
+      }
       state.phase = id;
       state.project = null;
       state.institution = null;
       state.conference = null;
       state.tag = null;
       state.elapsed = 0;
-      const busy = render();
+      const busy = render({ smooth: true });
       state.dwell = Math.max(busy, 500) + HOLD_MS; // 500 ms covers the cards fading in
       syncHash();
     }
 
     function setProject(id) {
       pause();
+      state.still = true;
       const p = projById[id];
       if (!p) return;
       const phaseChanged = state.phase !== "all" && state.phase !== p.phase;
@@ -646,16 +736,21 @@
 
     // Play moves on to the next phase (the one on screen is already complete: see pause), or starts
     // over from the first after the last one or "All".
+    // From a phase, Play replays that phase from its beginning; from All, it starts at the first.
     function play() {
       if (state.playing) return;
       const i = phases.findIndex((p) => p.id === state.phase);
-      const next = i >= 0 && i < phases.length - 1 ? i + 1 : 0;
+      const next = Math.max(0, i);
       state.playing = true; // set first so views know this phase change is part of playback
       played.clear();
       phases.slice(0, next).forEach((p) => played.add(p.id));
       lastTick = performance.now();
       timer = setInterval(tick, 100);
+      // fresh: build the phase up from the start even when it's the one showing (views fade out
+      // what's on screen first).
+      state.fresh = true;
       setPhase(phases[next].id, { fromPlayback: true });
+      state.fresh = false;
       if (!reduceMotion) requestAnimationFrame(fillFrame); // smooth; with reduced motion it steps with each tick
     }
 
@@ -663,6 +758,7 @@
     // the cards and papers show, so there's nothing half-done to remember.
     function pause() {
       tour = null; // anything that pauses also ends the opening tour
+      flushSwap(); // a phase change's cards still fading: show them now
       unstage(); // ...and shows any cards and papers still waiting for the build-up
       if (!state.playing) return;
       state.playing = false;

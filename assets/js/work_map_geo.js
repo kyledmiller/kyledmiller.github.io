@@ -11,7 +11,7 @@
 //     arrives last, with a dashed line from the place I worked from. The legend entry toggles them.
 // Phases: a single phase shows only its own places, with its collaborators labelled;
 // "All" shows every place.
-// Places outside the US get a small inset to the right of the US map.
+// Places outside the US get a small inset to the right of the US map, at the bottom.
 (function () {
   "use strict";
 
@@ -20,6 +20,7 @@
   const INSET = 150; // inset box size, for places outside the US
   const PAD = 12;
   const MS = 650; // transition length
+  const OUT = 250; // the last phase fading out before a build-up
   const PATH_BEND = -0.15;
   const TRIP_BEND = 0.12; // dashed lines to conferences: a gentler bow // dotted lines between my places bow the other way from collaboration lines
   const STEP_FAINT = 0.35; // their opacity once drawn
@@ -42,10 +43,10 @@
         <span><svg width="14" height="14" aria-hidden="true"><circle class="wm-pt-mine" cx="7" cy="7" r="5"/></svg>My positions</span>
         <span><svg width="14" height="14" aria-hidden="true"><circle class="wm-pt-collab" cx="7" cy="7" r="2.7"/></svg>Collaborators' institutions</span>
         <span><svg width="22" height="10" aria-hidden="true"><line class="wm-link" x1="1" y1="5" x2="21" y2="5"/></svg>Collaboration</span>
-        ${(data.conferences || []).length ? `<button type="button" class="wm-legend-toggle" aria-pressed="true" title="Show or hide conferences"><svg width="14" height="14" aria-hidden="true"><path class="wm-conf-mark" d="M7 3.5L10.5 7L7 10.5L3.5 7Z"/></svg>Conferences</button>` : ""}
+        ${(data.conferences || []).length ? `<button type="button" class="wm-legend-toggle" aria-pressed="true" title="Show or hide conferences"><svg width="14" height="14" aria-hidden="true"><path class="wm-conf-mark" d="M7 3.5L10.5 7L7 10.5L3.5 7Z"/></svg>Conferences <span class="wm-legend-count"></span></button>` : ""}
       </figcaption>
       <div class="wm-map-frame">
-        <svg role="img" aria-labelledby="wm-map-desc"><desc id="wm-map-desc"></desc></svg>
+        <svg role="img" aria-labelledby="wm-map-desc" viewBox="0 0 ${US_W + 10 + INSET + PAD} ${H}"><desc id="wm-map-desc"></desc></svg>
         <div class="wm-tip" role="tooltip" hidden></div>
       </div>`;
     el.appendChild(fig);
@@ -223,10 +224,11 @@
         const country = p ? near(farStates) : near(countries);
         let box = insets.find((b) => b.country === country);
         if (!box) {
-          // Other countries stack in a column right of the US; Alaska/Hawaii sit in the empty
-          // Pacific corner at the bottom left, as on most US maps.
+          // Other countries stack up from the bottom of a column right of the US (clear of the
+          // crowded Northeast); Alaska/Hawaii sit in the empty Pacific corner at the bottom left,
+          // as on most US maps.
           const k = insets.filter((b) => !!b.far === !!p).length;
-          box = p ? { country, far: true, x: PAD + k * (INSET + 12), y: H - INSET - PAD } : { country, x: US_W + 10, y: PAD + k * (INSET + 12) };
+          box = p ? { country, far: true, x: PAD + k * (INSET + 12), y: H - INSET - PAD } : { country, x: US_W + 10, y: H - INSET - PAD - k * (INSET + 12) };
           box.projection = d3.geoMercator().fitExtent([[box.x + 12, box.y + 26], [box.x + INSET - 12, box.y + INSET - 10]], country);
           insets.push(box);
         }
@@ -697,8 +699,11 @@
       if (!current.sized) return 0; // hidden: work_map.js calls again when this tab is shown
       const { pt, cf, gLinks, gPath, gTrip, xy, venueOf } = drawn;
       const t = (sel) => sel.transition().duration(instant ? 0 : dur);
+      pt.interrupt("out");
+      cf.interrupt("out");
       if (instant) {
         // Cut any build-up short and finish what it left half-drawn: lines, popping dots, diamonds.
+        svg.selectAll(".wm-leaving").remove();
         svg.selectAll("*").interrupt();
         gLinks.selectAll(".wm-link").attr("stroke-dasharray", null).attr("stroke-dashoffset", null);
         gTrip.selectAll("path").attr("d", (d) => curve(xy[d.from], xy[d.to], TRIP_BEND)).classed("is-drawn", true);
@@ -767,14 +772,24 @@
       // Each place's collaboration lines draw (and their rings appear as the lines arrive) before
       // the next place shows up. Other changes (selection, "All") just fade.
       // `busy` = how long the build-up takes, so the player can wait for it.
-      const seq = !!(dur && !instant && !state.still && state.phase !== "all" && state.phase !== prevPhase);
+      const seq = !!(dur && !instant && !state.still && state.phase !== "all" && (state.phase !== prevPhase || !!state.fresh));
       prevPhase = state.phase;
       if (seq) {
-        pt.interrupt().style("opacity", 0);
-        cf.interrupt().style("opacity", 0); // conferences arrive last
+        // The last phase fades out quickly (OUT ms), then this one builds up.
+        pt.interrupt().transition("out").duration(OUT).style("opacity", 0);
+        cf.interrupt().transition("out").duration(OUT).style("opacity", 0); // conferences arrive last
         pt.select(".wm-pt-mine").interrupt().attr("r", 6 * current.u);
-        gLinks.selectAll("g").interrupt().remove(); // every line draws again
-        gPath.selectAll("path").interrupt().remove();
+        // Every line draws again: the old ones move to a layer of their own (out of the way of this
+        // update's data joins) that fades and is then removed.
+        const old = [...gLinks.selectAll("g").nodes(), ...gPath.selectAll("path").nodes(), ...gTrip.selectAll("path").nodes()];
+        if (old.length) {
+          const leaving = svg.insert("g", () => gLinks.node()).attr("class", "wm-leaving").style("pointer-events", "none");
+          old.forEach((n) => {
+            d3.select(n).interrupt();
+            leaving.node().appendChild(n);
+          });
+          leaving.transition().duration(OUT).style("opacity", 0).remove();
+        }
       }
       // My places in this phase, in the order they build up: education/work first, then internships.
       const here = [...ctx.positionsIn(state.phase)].sort(
@@ -816,7 +831,7 @@
       let busy = 0;
       if (seq) {
         const mainHere = new Set(here.filter((p) => p.kind !== "internship").map((p) => p.institution));
-        let T = 0;
+        let T = OUT; // after the last phase has faded out
         let fading = null; // the dotted line that fades once the next thing starts moving
         const next = (at) => {
           if (fading) fading.fade = at;
@@ -875,17 +890,27 @@
         const node = d3.select(this);
         const to = target(d);
         d.shownAt = to; // label placement leaves room only for places that show
-        const from = +node.style("opacity");
+        const from = seq ? 0 : +node.style("opacity"); // a build-up fades everything out first
         const appearing = seq && to > from;
         const slot = d.mine ? nodeAt[d.id] : null;
-        const delay = appearing ? (d.mine ? slot?.delay ?? 0 : ringAt[d.id] ?? 0) : 0;
+        const delay = appearing ? (d.mine ? slot?.delay ?? OUT : ringAt[d.id] ?? OUT) : 0;
         const pop = appearing && slot?.pop && from === 0;
         node
           .transition()
           .delay(delay)
           .duration(instant ? 0 : pop ? 150 : appearing && !d.mine ? RING : dur)
           .style("opacity", to);
-        if (pop) node.select(".wm-pt-mine").attr("r", 0).transition().delay(delay).duration(slot.popDur ?? POP).ease(d3.easeBackOut.overshoot(2.5)).attr("r", 6 * current.u);
+        if (pop)
+          node
+            .select(".wm-pt-mine")
+            .transition()
+            .delay(delay)
+            .duration(0)
+            .attr("r", 0) // (not before: it may still be fading out from the last phase)
+            .transition()
+            .duration(slot.popDur ?? POP)
+            .ease(d3.easeBackOut.overshoot(2.5))
+            .attr("r", 6 * current.u);
       });
       pt.style("pointer-events", null).filter((d) => target(d) === 0).style("pointer-events", "none").attr("tabindex", -1);
       pt.filter(function () {
@@ -920,7 +945,7 @@
             .attr("stroke-dasharray", `${len} ${len}`)
             .attr("stroke-dashoffset", len)
             .transition()
-            .delay(lineAt[d.key] ?? 0)
+            .delay(lineAt[d.key] ?? OUT)
             .duration(lineDur[d.key] ?? LINE)
             .ease(d3.easeCubicInOut)
             .attr("stroke-dashoffset", 0)
@@ -939,11 +964,11 @@
       cf.each(function (d) {
         const node = d3.select(this);
         const to = venueTarget(d);
-        const from = +node.style("opacity");
-        const pop = seq && to > from && from === 0;
+        const from = seq ? 0 : +node.style("opacity"); // a build-up fades everything out first
+        const pop = seq && to > from;
         if (pop) {
           // Lands at full strength, then settles back to its resting opacity.
-          node.transition().delay(venueAt[d.id] ?? 0).duration(150).style("opacity", 1).transition().delay(venuePop[d.id] ?? POP).duration(dur).style("opacity", to);
+          node.transition().delay(venueAt[d.id] ?? OUT).duration(150).style("opacity", 1).transition().delay(venuePop[d.id] ?? POP).duration(dur).style("opacity", to);
         } else {
           node
             .transition()
@@ -953,9 +978,11 @@
         if (pop) {
           node
             .select(".wm-conf-mark")
+            .transition()
+            .delay(venueAt[d.id] ?? OUT)
+            .duration(0)
             .attr("transform", "scale(0)")
             .transition()
-            .delay(venueAt[d.id] ?? 0)
             .duration(venuePop[d.id] ?? POP)
             .ease(d3.easeBackOut.overshoot(2.5))
             .attr("transform", "scale(1)");
@@ -980,7 +1007,7 @@
         .attr("d", (d) => curve(xy[d.from], xy[d.to], TRIP_BEND, seq ? 0 : 1)); // a build-up draws it in later
       if (seq) {
         tripping.style("opacity", 0).each(function (d) {
-          const at = tripAt[d.conf] ?? 0;
+          const at = tripAt[d.conf] ?? OUT;
           d3.select(this)
             .transition()
             .delay(at)
@@ -1063,7 +1090,9 @@
       ready: loaded, // settles once the map is drawn (or failed to load)
       // Returns how long (ms) the animations it just started will take.
       update(state) {
-        latest = { phase: state.phase, project: state.project, institution: state.institution, conference: state.conference, tag: state.tag, playing: state.playing, still: state.still };
+        latest = { phase: state.phase, project: state.project, institution: state.institution, conference: state.conference, tag: state.tag, playing: state.playing, still: state.still, fresh: state.fresh };
+        const confCount = fig.querySelector(".wm-legend-count");
+        if (confCount) confCount.textContent = `(${ctx.conferencesIn(state.phase).length})`; // this phase's
         return ready ? update(latest, !!state.instant) : 0;
       },
       // Called by work_map.js when a project card, a paper or a position is hovered or focused

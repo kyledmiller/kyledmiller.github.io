@@ -25,6 +25,8 @@
   const GROUP_H = 14; // a group header ("Machine learning")
   const GROW = 600; // one project's bars drawing in
   const STAGGER = 220; // between projects during playback
+  const OUT = 250; // what was showing fading out before a build-up
+  const MOVE = 400; // phones: rows sliding to a new phase's layout
   const FADE = 400;
 
   (window.WorkMapViews = window.WorkMapViews || []).push(function topicsView(el, ctx) {
@@ -101,8 +103,11 @@
     const gSections = svg.append("g");
     const gBands = svg.append("g");
     const gHead = svg.append("g");
-    const gRows = svg.append("g");
+    // Row highlights, then the bars, then the labels: a bar that runs under a topic's name stays
+    // behind it.
+    const gRowBg = svg.append("g");
     const gBars = svg.append("g");
+    const gRows = svg.append("g");
     const gHit = svg.append("g");
 
     const stripe = gSections.selectAll("rect").data(sections.filter((c) => c.ci % 2 === 1)).join("rect").attr("class", "wm-tl-stripe");
@@ -111,8 +116,8 @@
     const divider = gBands.selectAll("line").data(bands.slice(1)).join("line").attr("class", "wm-tl-divider");
     const phaseLabel = gHead.selectAll("text.wm-tl-phase").data(bands).join("text").attr("class", "wm-tl-phase").attr("text-anchor", "middle").text((b) => b.ph.title);
 
+    const rowBg = gRowBg.selectAll("rect").data(tagRows).join("rect").attr("class", "wm-tl-rowbg");
     const rowG = gRows.selectAll("g").data(rows).join("g");
-    rowG.filter((r) => r.kind === "tag").append("rect").attr("class", "wm-tl-rowbg");
     const rowText = rowG
       .append("text")
       .attr("class", (r) => (r.kind === "cat" ? "wm-tl-cat" : r.kind === "group" ? "wm-tl-group" : "wm-tl-tag"))
@@ -152,7 +157,9 @@
     // Topic names sit in a column on the left, bars to their right. On phones (compact) the column
     // is at most 40% of the width, in smaller text, and a long name wraps onto two lines; and a
     // single phase keeps only its own topics (and the groups and categories they're in).
-    function layout() {
+    // animate: slide to the new layout (a phone's re-pack for a phase change) rather than jump;
+    // rows and sections leaving fade out, arriving ones fade in.
+    function layout(animate = false) {
       const W = frame.clientWidth;
       if (!W) return false; // hidden tab: wait until shown
       laidOutAt = W;
@@ -237,10 +244,30 @@
         y += r.h;
       });
       const H = y + 4;
-      svg.attr("width", W).attr("height", H).attr("viewBox", `0 0 ${W} ${H}`);
+      const move = (sel) => (animate ? sel.interrupt("layout").transition("layout").duration(MOVE).ease(d3.easeCubicInOut) : sel.interrupt("layout"));
+      // Show or hide; animated, what's leaving fades out (then hides) and what's arriving fades in.
+      const showIf = (sel, hidden) => {
+        sel.interrupt("fold");
+        if (!animate) {
+          sel.style("display", (d) => (hidden(d) ? "none" : null)).style("opacity", null);
+          return;
+        }
+        sel.each(function (d) {
+          const el = d3.select(this);
+          const shown = this.style.display !== "none";
+          if (!hidden(d)) {
+            if (!shown) el.style("opacity", 0).style("display", null);
+            el.transition("fold").duration(MOVE).style("opacity", 1).on("end", () => el.style("opacity", null));
+          } else if (shown) {
+            el.transition("fold").duration(MOVE / 2).style("opacity", 0).on("end", () => el.style("display", "none").style("opacity", null));
+          }
+        });
+      };
+      svg.attr("width", W);
+      move(svg).attr("height", H).attr("viewBox", `0 0 ${W} ${H}`);
 
-      rowG.style("display", (r) => (r.hidden ? "none" : null));
-      rowText
+      showIf(rowG, (r) => r.hidden);
+      move(rowText)
         .attr("x", (r) => (r.kind === "tag" ? 10 : 0))
         .attr("y", (r) =>
           r.kind === "cat" ? r.top + 14 : r.kind === "group" ? r.top + 11 : r.lines === 2 ? r.top + r.h / 2 - 2 : r.top + (r.h + (compact ? 7 : 8)) / 2
@@ -253,15 +280,17 @@
         c.y0 = c.head.top - CAT_GAP / 2;
         c.y1 = last.top + last.h + CAT_GAP / 2;
       });
-      stripe.style("display", (c) => (c.hidden ? "none" : null));
-      rule.style("display", (c) => (c.hidden || c === sections.find((o) => !o.hidden) ? "none" : null)); // none above the first shown
-      stripe.attr("x", 0).attr("width", W).attr("y", (c) => c.y0).attr("height", (c) => c.y1 - c.y0);
-      rule.attr("x1", 0).attr("x2", W).attr("y1", (c) => c.y0).attr("y2", (c) => c.y0);
-      rowG.select(".wm-tl-rowbg").attr("x", 0).attr("y", (r) => r.top).attr("width", W).attr("height", (r) => r.h);
+      showIf(stripe, (c) => c.hidden);
+      showIf(rule, (c) => c.hidden || c === sections.find((o) => !o.hidden)); // none above the first shown
+      move(stripe).attr("x", 0).attr("width", W).attr("y", (c) => c.y0).attr("height", (c) => c.y1 - c.y0);
+      move(rule).attr("x1", 0).attr("x2", W).attr("y1", (c) => c.y0).attr("y2", (c) => c.y0);
+      showIf(rowBg, (r) => r.hidden);
+      move(rowBg).attr("x", 0).attr("y", (r) => r.top).attr("width", W).attr("height", (r) => r.h);
 
-      band.attr("x", (b) => x(b.s)).attr("width", (b) => x(b.e) - x(b.s)).attr("y", 0).attr("height", H);
-      divider.attr("x1", (b) => x(b.s)).attr("x2", (b) => x(b.s)).attr("y1", 0).attr("y2", H);
-      phaseLabel.attr("x", (b) => (x(b.s) + x(b.e)) / 2).attr("y", 11).style("display", null);
+      move(band).attr("x", (b) => x(b.s)).attr("width", (b) => x(b.e) - x(b.s)).attr("y", 0).attr("height", H);
+      move(divider).attr("x1", (b) => x(b.s)).attr("x2", (b) => x(b.s)).attr("y1", 0).attr("y2", H);
+      move(phaseLabel).attr("x", (b) => (x(b.s) + x(b.e)) / 2).attr("y", 11);
+      phaseLabel.style("display", null);
       phaseLabel.style("display", function (b) {
         return this.getComputedTextLength() + 6 > x(b.e) - x(b.s) ? "none" : null; // doesn't fit: the phase bar names it
       });
@@ -275,18 +304,25 @@
         .join("text")
         .attr("class", "wm-tl-year")
         .attr("text-anchor", "middle")
-        .attr("x", (yr) => x(yr + 0.5))
-        .attr("y", 23)
-        .text((yr) => yr);
+        .text((yr) => yr)
+        .call((t) => move(t).attr("x", (yr) => x(yr + 0.5)).attr("y", 23));
 
       bars.forEach((b) => {
         b.x = x(b.s) + 1;
         b.w = Math.max(3, x(b.e) - x(b.s) - 2); // a 1-px gap between back-to-back projects
         b.y = b.row.barTop + b.lane * (LANE_H + LANE_GAP);
       });
-      bar.attr("x", (b) => b.x).attr("y", (b) => b.y).style("display", (b) => (b.row.hidden ? "none" : null));
+      // Bars in rows that are leaving fade with the row's update (to nothing) and hide once moved.
+      if (animate) {
+        bar.filter((b) => !b.row.hidden).style("display", null);
+        move(bar)
+          .attr("x", (b) => b.x)
+          .attr("y", (b) => b.y)
+          .attr("width", (b) => b.w)
+          .on("end", function (b) { if (b.row.hidden) this.style.display = "none"; });
+      } else move(bar).attr("x", (b) => b.x).attr("y", (b) => b.y).style("display", (b) => (b.row.hidden ? "none" : null));
       hit.style("display", (r) => (r.hidden ? "none" : null));
-      hit.select("rect").attr("x", 0).attr("y", (r) => r.top).attr("width", W).attr("height", (r) => r.h);
+      move(hit.select("rect")).attr("x", 0).attr("y", (r) => r.top).attr("width", W).attr("height", (r) => r.h);
       return true;
     }
 
@@ -298,6 +334,13 @@
       if (latest) update(latest, true); // after a resize, show the current state without animating
       if (first) emphasize();
     }).observe(frame);
+    // Topic names are measured to size the label column; if that happened before the web font
+    // arrived, the wider real text would run into the bars. Measure again once fonts are in.
+    document.fonts?.ready.then(() => {
+      if (!ready || !layout()) return;
+      if (latest) update(latest, true);
+      emphasize();
+    });
 
     // -------------------------------------------------------------- emphasis
 
@@ -327,8 +370,7 @@
       svg.classed("has-focus", !!hot);
       bar.classed("is-hot", (b) => !!hot && hot.has(b.project.id));
       tagText.classed("is-hot", (r) => !!hot && r.projects.some((p) => hot.has(p.id)));
-      rowG
-        .select(".wm-tl-rowbg")
+      rowBg
         .classed("is-hover", (r) => r.tag === hover.tag)
         .classed("is-selected", (r) => r.tag === s.tag);
     }
@@ -420,36 +462,45 @@
 
     // ---------------------------------------------------------------- update
 
-    function update(state, instant = false) {
+    // moved: a phone's re-pack is sliding into place (layout(true)); the build-up starts after it.
+    function update(state, instant = false, moved = false) {
       const cur = state.phase === "all" ? Infinity : phaseIdx(state.phase);
       const status = (ph) => (state.phase === "all" || ph === state.phase ? "current" : phaseIdx(ph) < cur ? "past" : "future");
       const OPACITY = { current: 1, past: 0.3, future: 0 };
 
-      // Playback builds the phase up one project at a time, in date order.
+      // Playback builds the phase up one project at a time, in date order. Starting afresh (from
+      // All, or Play replaying this phase), its bars fade out quickly (OUT ms) and draw again.
+      bar.interrupt("out");
       const seq = !!(state.playing && dur && !instant && state.phase !== "all");
-      if (seq && prevPhase === "all") bar.interrupt().style("opacity", 0); // start from nothing
+      const clear = seq && (prevPhase === "all" || !!state.fresh);
+      const T0 = Math.max(clear ? OUT : 0, moved ? MOVE : 0);
       prevPhase = state.phase;
       const queue = ctx.projectsIn(state.phase).slice().sort((a, b) => a.start - b.start || endYear(a.end) - endYear(b.end));
-      const at = new Map(queue.map((p, i) => [p.id, i * STAGGER]));
-      const busy = seq && queue.length ? (queue.length - 1) * STAGGER + GROW : 0;
+      const at = new Map(queue.map((p, i) => [p.id, T0 + i * STAGGER]));
+      const busy = seq ? T0 + (queue.length ? (queue.length - 1) * STAGGER + GROW : 0) : 0;
 
       bar.each(function (b) {
         const node = d3.select(this);
-        const to = OPACITY[status(b.project.phase)];
-        const from = +node.style("opacity");
+        const to = b.row.hidden ? 0 : OPACITY[status(b.project.phase)]; // a folded-away row's bars go
+        const grows = seq && to > 0 && at.has(b.project.id);
+        if (clear && grows) node.transition("out").duration(OUT).style("opacity", 0);
+        const from = clear && grows ? 0 : +node.style("opacity");
         b.on = to > 0;
         node.interrupt();
-        if (seq && to > 0 && from === 0) {
+        if (grows && from === 0) {
+          // Nothing changes until its turn (so a fade-out runs undisturbed), then it draws in.
           node
-            .style("opacity", 1)
-            .attr("width", 0)
             .transition()
-            .delay(at.get(b.project.id) ?? 0)
+            .delay(at.get(b.project.id))
+            .duration(0)
+            .on("start", function () { d3.select(this).interrupt("layout").attr("x", b.x).attr("y", b.y).style("opacity", 1).attr("width", 0); })
+            .transition()
             .duration(GROW)
             .ease(d3.easeCubicOut)
             .attr("width", b.w);
         } else {
-          node.attr("width", b.w).transition().duration(instant ? 0 : dur).style("opacity", to);
+          if (!moved) node.attr("width", b.w); // (sliding: the re-pack sets it)
+          node.transition().duration(instant ? 0 : dur).style("opacity", to);
         }
       });
 
@@ -460,7 +511,15 @@
         const to = sts.includes("current") ? 1 : sts.includes("past") ? 0.55 : 0.35;
         const firstAt = seq ? d3.min(r.projects.filter((p) => at.has(p.id)), (p) => at.get(p.id)) : null;
         const node = d3.select(this).interrupt();
-        if (firstAt != null) node.style("opacity", 0.35).transition().delay(firstAt).duration(200).style("opacity", to);
+        if (firstAt != null)
+          node
+            .transition()
+            .duration(Math.min(200, firstAt))
+            .style("opacity", 0.35)
+            .transition()
+            .delay(Math.max(0, firstAt - 200))
+            .duration(200)
+            .style("opacity", to);
         else node.transition().duration(instant ? 0 : dur).style("opacity", to);
       });
       hit.style("cursor", null);
@@ -474,17 +533,19 @@
       svg
         .select("desc")
         .text(`Topics${state.phase === "all" ? "" : ` in ${ctx.phaseOf(state.phase).title}`}, by year: ${on.join(", ") || "none"}.`);
-      return busy;
+      // When each project shows (its bars start), so its card and papers can come in with it.
+      return seq ? { busy, reveal: Object.fromEntries(queue.map((p) => [p.id, at.get(p.id)])) } : busy;
     }
 
     return {
       label: "Topic timeline",
       // Returns how long (ms) the animations it just started will take.
       update(state) {
-        latest = { phase: state.phase, project: state.project, institution: state.institution, tag: state.tag, playing: state.playing };
+        latest = { phase: state.phase, project: state.project, institution: state.institution, tag: state.tag, playing: state.playing, fresh: state.fresh };
+        const moved = ready && compact && latest.phase !== layoutPhase && !state.instant && !!dur;
         if (!ready && layout()) ready = true; // just shown: lay out now, so this update can animate
-        else if (ready && compact && latest.phase !== layoutPhase) layout(); // phones: this phase's topics only
-        return ready ? update(latest, !!state.instant) : 0;
+        else if (ready && compact && latest.phase !== layoutPhase) layout(moved); // phones: this phase's topics only
+        return ready ? update(latest, !!state.instant, moved) : 0;
       },
       // Called by work_map.js when a project card is hovered or focused (null when it leaves).
       hover(projectId) {
