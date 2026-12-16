@@ -100,7 +100,7 @@
       <div class="wm-body">
         <div class="wm-main">
           <div class="wm-views"></div>
-          <ul class="wm-cards" aria-label="Projects"></ul>
+          <ul class="wm-cards" id="wm-projects" aria-label="Projects"></ul>
         </div>
         <div class="wm-side">
           <aside class="wm-detail" aria-live="polite"></aside>
@@ -187,9 +187,16 @@
       tabs.innerHTML = views
         .map((v, i) => `<button type="button" role="tab" id="wm-tab-${i}" aria-controls="wm-view-${i}">${esc(v.label || `View ${i + 1}`)}</button>`)
         .join("");
-      projCount = document.createElement("span");
+      projCount = document.createElement("a"); // jumps down to the project cards
       projCount.className = "wm-tab-count";
-      projCount.setAttribute("aria-hidden", "true"); // the caption says it to screen readers
+      projCount.href = "#wm-projects";
+      projCount.title = "Go to the projects";
+      projCount.addEventListener("click", (e) => {
+        e.preventDefault();
+        const nav = document.querySelector(".navbar.fixed-top, header .fixed-top");
+        const top = cards.getBoundingClientRect().top + window.scrollY - (nav ? nav.offsetHeight : 0) - 12;
+        window.scrollTo({ top, behavior: reduceMotion ? "auto" : "smooth" });
+      });
       tabs.appendChild(projCount);
       new ResizeObserver(fitProjCount).observe(tabs);
       viewsEl.prepend(tabs);
