@@ -292,6 +292,23 @@ button.wm-tag:hover, button.wm-tag:focus-visible { border-color: var(--global-th
 /* ---- view tabs (Map | Topics) --------------------------------------------- */
 .wm-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--global-divider-color); margin-bottom: 0.6rem; }
 .wm-tab-count { flex: 0 0 auto; margin-left: auto; align-self: center; padding-left: 0.5rem; font-size: 0.8rem; color: var(--global-text-color-light); white-space: nowrap; }
+/* "How to explore": a quiet button at the start of the tabs row, and the tips it opens under the tabs */
+/* A faint teal chip (the same tint as the tips), so it doesn't read as a fourth tab */
+.wm-help-btn { flex: 0 0 auto; align-self: center; display: inline-flex; align-items: center; gap: 0.3rem; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--global-theme-color) 10%, transparent); padding: 0.2rem 0.6rem 0.2rem 0.45rem; margin-right: 0.5rem; font-size: 0.8rem; color: var(--global-theme-color); white-space: nowrap; cursor: pointer; transition: background-color 0.15s; }
+.wm-help-btn .wm-help-label { color: inherit; } /* the theme colours every span */
+.wm-help-btn:hover, .wm-help-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--global-theme-color) 18%, transparent); }
+.wm-help-btn:focus-visible { outline: 2px solid var(--global-theme-color); outline-offset: 1px; }
+.wm-help-btn svg { flex: 0 0 auto; }
+.wm-tabs.is-tight .wm-help-label { display: none; }
+/* ...and the row closes up a little so the count still fits on 360px phones */
+.wm-tabs.is-tight { gap: 0.1rem; }
+.wm-tabs.is-tight .wm-help-btn { padding: 0.25rem; margin-right: 0.35rem; }
+.wm-tabs.is-tight .wm-tab-count { padding-left: 0.2rem; }
+.wm-help { margin: -0.2rem 0 0.6rem; padding: 0.45rem 0.75rem; border-radius: 6px; background: color-mix(in srgb, var(--global-theme-color) 7%, transparent); font-size: 0.8rem; color: var(--global-text-color-light); }
+.wm-help ul { margin: 0; padding-left: 1rem; }
+.wm-help li + li { margin-top: 0.15rem; }
+.wm-help .wm-touch { display: none; }
+@media (hover: none) { .wm-help .wm-mouse { display: none; } .wm-help .wm-touch { display: inline; } }
 a.wm-tab-count { text-decoration: none; transition: color 0.15s; }
 a.wm-tab-count:hover, a.wm-tab-count:focus-visible { color: var(--global-theme-color); text-decoration: underline; }
 .wm-legend-count { color: var(--global-text-color-light); font-variant-numeric: tabular-nums; }
@@ -514,4 +531,5 @@ html.transition .wm-web svg * { transition: none !important; }
   .wm-detail > * { animation: wm-in 0.2s ease-out; } /* the side panel's content changing */
   .wm-pubs:not([hidden]), .wm-pubs > * { animation: wm-in 0.2s ease-out; }
   .wm-tip:not([hidden]) { animation: wm-in 0.12s ease-out; } /* tooltips */
+  .wm-help:not([hidden]) { animation: wm-in 0.2s ease-out; }
 }
