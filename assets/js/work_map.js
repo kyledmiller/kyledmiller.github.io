@@ -2,7 +2,7 @@
 // Data comes from /assets/json/work_map.json, built by _plugins/work_map.rb.
 // Without JS, the plain list on the page is shown instead.
 //
-// Views (the map, the topic timeline, the topic web) live in their own files and register
+// Views (the map, the topic web, the topic timeline, the research tree) live in their own files and register
 // themselves on window.WorkMapViews as
 //   (element, ctx) => ({ label, update(state) -> busy ms, hover(projectId), ready? })
 //   update(state) with state.instant: jump straight to the finished picture (Pause), no animation.
@@ -100,7 +100,8 @@
       <div class="wm-body">
         <div class="wm-main">
           <div class="wm-views"></div>
-          <ul class="wm-cards" id="wm-projects" aria-label="Projects"></ul>
+          <h5 class="wm-proj-head" id="wm-projects">Projects <span class="wm-count"></span></h5>
+          <ul class="wm-cards" aria-labelledby="wm-projects"></ul>
         </div>
         <div class="wm-side">
           <aside class="wm-detail" aria-live="polite"></aside>
@@ -113,6 +114,7 @@
     const segs = [...root.querySelectorAll(".wm-seg")];
     const caption = root.querySelector(".wm-caption");
     const cards = root.querySelector(".wm-cards");
+    const projHead = root.querySelector(".wm-proj-head"); // "Projects 10", above the cards
     const detail = root.querySelector(".wm-detail");
     const pubsCard = root.querySelector(".wm-pubs");
 
@@ -186,7 +188,12 @@
       tabs.setAttribute("role", "tablist");
       tabs.setAttribute("aria-label", "View");
       tabs.innerHTML = views
-        .map((v, i) => `<button type="button" role="tab" id="wm-tab-${i}" aria-controls="wm-view-${i}">${esc(v.label || `View ${i + 1}`)}</button>`)
+        .map((v, i) => {
+          const name = esc(v.label || `View ${i + 1}`);
+          // A view's `short` name stands in when the row is tight (see fitProjCount).
+          const text = v.short && v.short !== v.label ? `<span class="wm-tab-long">${name}</span><span class="wm-tab-short" aria-hidden="true">${esc(v.short)}</span>` : name;
+          return `<button type="button" role="tab" id="wm-tab-${i}" aria-controls="wm-view-${i}" aria-label="${name}">${text}</button>`;
+        })
         .join("");
       projCount = document.createElement("a"); // jumps down to the project cards
       projCount.className = "wm-tab-count";
@@ -195,7 +202,7 @@
       projCount.addEventListener("click", (e) => {
         e.preventDefault();
         const nav = document.querySelector(".navbar.fixed-top, header .fixed-top");
-        const top = cards.getBoundingClientRect().top + window.scrollY - (nav ? nav.offsetHeight : 0) - 12;
+        const top = projHead.getBoundingClientRect().top + window.scrollY - (nav ? nav.offsetHeight : 0) - 12;
         window.scrollTo({ top, behavior: reduceMotion ? "auto" : "smooth" });
       });
       // Tips: closed at first; once opened, they stay open on later visits until closed again.
@@ -206,7 +213,7 @@
       help.id = "wm-help";
       help.innerHTML = `<ul>
           <li>${touch("Click on", "Tap")} a timeline segment above (All, B.S., PhD, Citrine) to view content from that phase.</li>
-          <li>${touch("Click on", "Tap")} a view mode tab (Map, Topic web, Topic timeline) to switch visualization.</li>
+          <li>${touch("Click on", "Tap")} a view mode tab (${views.map((v) => esc(v.label)).join(", ")}) to switch visualization.</li>
           <li>${touch("Hover over", "Tap")} any place, line, topic, position, project or paper to show details and connections.</li>
           <li>${touch("Click", "Tap")} one to see more details and related items. ${touch("Click", "Tap")} empty space to clear.</li>
         </ul>`;
@@ -315,17 +322,20 @@
         ${ph.summary ? `<p>${esc(ph.summary)}</p>` : ""}`;
       caption.classList.toggle("is-empty", !caption.querySelector("p"));
       if (projCount) {
-        projCount.textContent = plural(c.projects, "project");
+        projCount.innerHTML = `${esc(plural(c.projects, "project"))}<svg viewBox="0 0 12 12" width="11" height="11" aria-hidden="true"><path d="M6 1.5v8M2.5 6.5 6 10l3.5-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
         fitProjCount();
       }
     }
-    // What follows the tabs gives way when the row is too narrow: first "How to explore" shrinks
-    // to its icon, then the project count goes (on the narrowest phones).
+    // Around the tabs, things give way when the row is too narrow: first "How to explore" shrinks
+    // to its icon, then the tabs take their short names, then the project count's arrow goes, then
+    // the count itself (narrowest phones).
     function fitProjCount() {
       const over = () => tabs.scrollWidth > tabs.clientWidth + 1;
       projCount.hidden = false;
-      tabs.classList.remove("is-tight");
+      tabs.classList.remove("is-tight", "is-short", "no-arrow");
       if (over()) tabs.classList.add("is-tight");
+      if (over()) tabs.classList.add("is-short");
+      if (over()) tabs.classList.add("no-arrow");
       projCount.hidden = over();
     }
 
@@ -414,7 +424,13 @@
     }
     const waiting = (id) => !!staged && staged.at[id] > performance.now() + 20;
     function applyStage() {
-      cards.querySelectorAll(".wm-card").forEach((c) => c.parentElement.classList.toggle("wm-wait", waiting(c.dataset.project)));
+      let cardsShown = 0;
+      cards.querySelectorAll(".wm-card").forEach((c) => {
+        const wait = waiting(c.dataset.project);
+        c.parentElement.classList.toggle("wm-wait", wait);
+        if (!wait) cardsShown++;
+      });
+      projHead.querySelector(".wm-count").textContent = cardsShown; // counts up as projects arrive
       // A position comes in with the first of its projects.
       detail.querySelectorAll("li.wm-pos[data-position]").forEach((li) => {
         const its = projectsIn(state.phase).filter((p) => p.position === li.dataset.position);
@@ -688,6 +704,62 @@
       });
     }
 
+    // Page length. Phases differ in length (PhD has the most projects), and a page that shrinks
+    // under a reader scrolled down pulls them back up. So while playing, the page only grows: each
+    // phase change holds at least the height it had (hold). Afterwards the held space goes only
+    // where it's out of sight: the end of the page stays at least at the bottom of the window,
+    // and the rest goes as the reader scrolls back up (letGo), so the page never shrinks under them.
+    // The height is held on the page's content box (the work map itself is display: contents),
+    // so any extra space sits above the footer.
+    let page = root;
+    while (page.parentElement && page.parentElement !== document.body) page = page.parentElement;
+    let held = 0;
+    let trimming = false;
+    function hold() {
+      trimming = false;
+      held = Math.max(held, page.scrollHeight); // scrollHeight: with anything hanging below (cards' hidden tags)
+      page.style.minHeight = `${held}px`;
+    }
+    function letGo() {
+      if (!held && !trimming) return;
+      held = 0;
+      trimming = true;
+      trim();
+    }
+    function trim() {
+      if (!trimming) return;
+      const box = page.getBoundingClientRect();
+      // what the content needs: its lowest child, plus the box's own bottom padding
+      let natural = 0;
+      for (const c of page.children) {
+        const r = c.getBoundingClientRect();
+        if (r.height) natural = Math.max(natural, r.bottom - box.top);
+      }
+      natural += parseFloat(getComputedStyle(page).paddingBottom) || 0;
+      // keep the end of the page (the footer below this box) from rising above the window's bottom
+      const below = document.documentElement.scrollHeight - (box.bottom + window.scrollY);
+      const keep = window.innerHeight - box.top - below;
+      if (natural >= keep - 1) {
+        trimming = false;
+        page.style.minHeight = "";
+      } else {
+        page.style.minHeight = `${Math.ceil(keep)}px`;
+      }
+    }
+    let trimQueued = false;
+    window.addEventListener(
+      "scroll",
+      () => {
+        if (!trimming || trimQueued) return;
+        trimQueued = true;
+        requestAnimationFrame(() => {
+          trimQueued = false;
+          trim();
+        });
+      },
+      { passive: true }
+    );
+
     // One view failing shouldn't stop the others (or the cards and detail panel).
     // A view returns how long its animation runs, or { busy, reveal: { projectId: ms } }.
     function updateView(v, st) {
@@ -712,6 +784,7 @@
       state.conference = null;
       state.tag = null;
       state.elapsed = 0;
+      if (fromPlayback) hold(); // keep the page from shrinking under the reader (see hold)
       const busy = render({ smooth: true });
       state.dwell = Math.max(busy, 500) + HOLD_MS; // 500 ms covers the cards fading in
       syncHash();
@@ -809,6 +882,7 @@
     // the cards and papers show, so there's nothing half-done to remember.
     function pause() {
       tour = null; // anything that pauses also ends the opening tour
+      letGo(); // the page may get shorter again, out of sight
       flushSwap(); // a phase change's cards still fading: show them now
       unstage(); // ...and shows any cards and papers still waiting for the build-up
       if (!state.playing) return;
@@ -842,6 +916,7 @@
           state.playing = false;
           clearInterval(timer);
           setPhase("all", { fromPlayback: true });
+          letGo();
           return;
         }
       }

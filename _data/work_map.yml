@@ -12,6 +12,7 @@
 #   independent_projects → projects not tied to a position (institution optional).
 #   collaborators        → people, each tied to an institution.
 #   conferences          → talks and posters (map diamonds), optionally linked to projects.
+#   research_tree        → the Research tree tab: two themes and the lines of work (branches).
 #
 # RULES OF THUMB
 #   • ids are short, lowercase, no spaces (e.g. nu, rondinelli, decoratypes).
@@ -68,6 +69,9 @@ topics:
         tags:
           - alloys
           - glass
+      - name: Catalysts
+        tags:
+          - catalysts
   - category: Applications
     groups:
       - name: Energy
@@ -320,6 +324,64 @@ phases:
     positions: [citrine-rs]
 
 # -----------------------------------------------------------------------------
+# RESEARCH TREE: the "Research tree" tab. The two themes are the roots; a project
+# draws on a theme when it has a tag in one of the theme's topic groups.
+# Each branch is a line of work, named by the topic its projects share; a branch
+# with a parent is that line of work plus one more topic (list parents first).
+# Every project goes on one branch (the build warns about any left off).
+# theme: the theme a branch's name is coloured with (for a branch with a parent,
+# the theme of the topic it adds). short: a shorter branch name for phones. Projects' `short:` names label the leaves.
+research_tree:
+  # Branch names: in the names column (column) or written up along each branch (along).
+  # ?tree_labels=along or =column in the page's URL overrides this, to compare the two.
+  branch_labels: along
+  themes:
+    - id: data
+      name: Data-Driven Methods
+      groups: [Machine learning, Data & software]
+    - id: design
+      name: Materials Design
+      groups: [Materials theory, Simulation, Electronic & quantum materials, Photovoltaic materials, Alloys & glasses, Catalysts]
+  branches:
+    - id: photovoltaics
+      name: Photovoltaics
+      theme: design
+      projects: [perovskite, p3ht]
+    - id: electronic-structure
+      name: DFT
+      theme: design
+      projects: [bacos2, mgta2o6]
+    - id: electronic-structure-ml
+      parent: electronic-structure
+      name: + Machine Learning
+      theme: data
+      projects: [trirutiles, mala, ferroelectrics]
+    - id: quantum-computing
+      parent: electronic-structure-ml
+      name: + Quantum Computing
+      theme: design # quantum computing is in the Simulation topic group
+      projects: [magnetic-materials, superconductors] # also databases + ML
+    - id: databases-ml
+      name: Databases + Machine Learning
+      short: Databases + ML
+      theme: data
+      projects: [mit-classifier]
+    - id: alloys-glasses
+      parent: databases-ml
+      name: + Alloys & Glasses
+      theme: design
+      projects: [waste-forms, cold-spray, fusion-alloys]
+    - id: uncertainty
+      parent: databases-ml
+      name: + Uncertainty & Active Learning
+      theme: data
+      projects: [electrocatalysts, citrine-platform] # Citrine Platform has no database tag
+    - id: informatics
+      name: Materials Informatics
+      theme: data
+      projects: [gii, tolerance-factor, decoratypes, pymatgen]
+
+# -----------------------------------------------------------------------------
 positions:
   - id: citrine-rs
     title: Research Scientist
@@ -332,6 +394,7 @@ positions:
     projects:
       - id: waste-forms
         title: Durable nuclear waste forms
+        short: Nuclear Waste Forms # Research tree label
         start: 2024
         end: present
         summary: Sequential learning workflows for designing glass nuclear waste forms.
@@ -344,6 +407,7 @@ positions:
 
       - id: cold-spray
         title: Alloy design for additive manufacturing
+        short: Cold-Spray Alloys # Research tree label
         start: 2024
         end: present
         summary: AI/ML modeling of mechanical properties of cold-sprayed alloys designed from recycled scrap metal
@@ -358,10 +422,11 @@ positions:
 
       - id: electrocatalysts
         title: Multi-fidelity electrocatalyst design
+        short: Electrocatalysts # Research tree label
         start: 2026
         end: present
         summary: Data infrastructure and multi-fidelity ML that link high-throughput catalyst screening to MEA and electrolyzer performance, for model-guided inverse design of electrocatalysts.
-        tags: [database construction, AI/ML modeling, electrocatalysis, uncertainty quantification]
+        tags: [database construction, AI/ML modeling, catalysts, electrocatalysis, uncertainty quantification]
         publications: []
         collaborators: [conor-rooney, hailiang-wang, david-shepard]
         collaborator_institutions: [oxylus, yale, pidc]
@@ -370,6 +435,7 @@ positions:
 
       - id: fusion-alloys
         title: Vanadium alloys for nuclear fusion structural materials
+        short: Fusion Alloys # Research tree label
         start: 2025
         end: present
         summary: Data integration, ML modeling and sequential-learning design of experiments for nanoparticle-strengthened vanadium alloys for fusion reactors.
@@ -382,6 +448,7 @@ positions:
 
       - id: magnetic-materials
         title: Quantum computing + AI/ML for magnetic materials design
+        short: QC Magnetic Materials # Research tree label
         start: 2026
         end: present
         summary: Magnetic materials database and ML models that rank candidate materials for quantum spin-dynamics simulation on neutral-atom quantum hardware.
@@ -394,6 +461,7 @@ positions:
 
       - id: superconductors
         title: Quantum computing-enabled superconductor discovery
+        short: QC Superconductors # Research tree label
         start: 2026
         end: present
         summary: Superconductor materials database and ML models for critical temperature that pick which candidates get quantum Krylov simulations on neutral-atom quantum hardware.
@@ -406,6 +474,7 @@ positions:
 
       - id: citrine-platform
         title: "Citrine Platform: methods overview"
+        short: Citrine Platform # Research tree label
         start: 2026
         end: 2026
         summary: Platform overview, including uncertainty-calibrated models and extrapolative validation.
@@ -423,6 +492,7 @@ positions:
     projects:
       - id: mala
         title: Materials Learning Algorithms (MALA)
+        short: MALA # Research tree label
         start: 2022
         end: 2024
         summary: >
@@ -447,6 +517,7 @@ positions:
     projects:
       - id: decoratypes
         title: "Decoratypes: an extensible crystal taxonomy"
+        short: Crystal Taxonomy # Research tree label
         start: 2023
         end: 2025
         summary: Generalized anti-structures to higher arity compounds by developing a classification scheme for site-based properties.
@@ -456,6 +527,7 @@ positions:
 
       - id: ferroelectrics
         title: Screening for novel ferroelectrics
+        short: Ferroelectrics # Research tree label
         start: 2023
         end: 2025
         summary: Built closed-loop ML + DFT screening workflow; predicted strain-dependent ferroelectricity in 7 new candidates.
@@ -465,6 +537,7 @@ positions:
 
       - id: gii
         title: Testing the limits of the Global Instability Index
+        short: Global Instability Index # Research tree label
         start: 2022
         end: 2023
         summary: Sensitivity of GII to bonding model, chemistry, structure and data source.
@@ -474,6 +547,7 @@ positions:
 
       - id: mit-classifier
         title: MIT compound database and classifier
+        short: MIT Classifier # Research tree label
         start: 2019
         end: 2021
         summary: Built database and ML model for classifying metals, insulations, and metal–insulator transition (MIT) materials.
@@ -483,6 +557,7 @@ positions:
 
       - id: mgta2o6
         title: Carrier-induced MIT in trirutile MgTa2O6
+        short: MgTa₂O₆ # Research tree label
         start: 2019
         end: 2021
         summary: First-principles study of electronic phase transitions across electron concentration in a superstructure of the well-known metal insulator transition (MIT)-hosting structure rutile. 
@@ -492,6 +567,7 @@ positions:
 
       - id: bacos2
         title: Structural signatures of the IMT in BaCo1-xNixS2
+        short: BaCo₁₋ₓNiₓS₂ # Research tree label
         start: 2019
         end: 2020
         summary: DFT explanation of experimentally observed distortions and the new ground-state structure.
@@ -501,6 +577,7 @@ positions:
 
       - id: trirutiles
         title: AB2X6 compounds and trirutile stabilization
+        short: AB₂X₆ Trirutiles # Research tree label
         start: 2020
         end: 2021
         summary: Generated DFT dataset and ML model for stability of trirutile crystal structures.
@@ -510,6 +587,7 @@ positions:
 
       - id: tolerance-factor
         title: Generalized tolerance factor (SSMCDAT 2023 hackathon)
+        short: Tolerance Factor # Research tree label
         start: 2023
         end: 2023
         summary: Symbolic-learning stability model built in 2 days with a 3-person team at Taylor Sparks' SSMCDAT 2023 hackathon at Lehigh University.
@@ -523,6 +601,7 @@ positions:
 
       - id: pymatgen
         title: pymatgen (open-source contributor)
+        short: Pymatgen Contrib. # Research tree label
         start: 2024 # the work; the paper came out in 2026
         end: 2024
         summary: Contributed functionality for modulating crystal-lattice distortion modes to the open-source Python Materials Genomics library.
@@ -544,6 +623,7 @@ positions:
     projects:
       - id: p3ht
         title: Self-assembly of P3HT:PCBM blends
+        short: "P3HT:PCBM" # Research tree label
         start: 2017
         end: 2017
         summary: Built morphology phase diagram of P3HT:PCBM blends using coarse-grained MD model.
@@ -561,6 +641,7 @@ positions:
     projects:
       - id: perovskite
         title: Lead-free perovskite synthesis
+        short: Lead-Free Perovskites # Research tree label
         start: 2016
         end: 2016
         summary: Synthesized and characterized hybrid organic-inorganic perovskite thin films.

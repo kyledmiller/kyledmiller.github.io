@@ -15,10 +15,12 @@ module WorkMap
   ALLOWED_KEYS = {
     'institution'  => %w[id name short location lat lon logo url],
     'position'     => %w[id title short institution group group_url start end kind projects],
-    'project'      => %w[id title institution start end summary tags publications collaborators exclude_collaborators collaborator_institutions funding links],
+    'project'      => %w[id title short institution start end summary tags publications collaborators exclude_collaborators collaborator_institutions funding links],
     'collaborator' => %w[id name institution role url],
     'phase'        => %w[id title summary positions projects],
     'conference'   => %w[id name short date end location lat lon kind title abstract projects phase url],
+    'tree_theme'   => %w[id name groups],
+    'tree_branch'  => %w[id name short parent theme projects],
   }.freeze
 
   class Generator < Jekyll::Generator
@@ -42,6 +44,7 @@ module WorkMap
       people = resolve_people(collaborators, projects, publications)
       phases = resolve_phases(data['phases'] || [], positions, projects, publications)
       conferences = resolve_conferences(data['conferences'] || [], projects, phases)
+      research_tree = resolve_research_tree(data['research_tree'], topics, projects)
       unused = tag_category.keys - projects.flat_map { |p| p['tags'] }
       warn("topics: no project uses #{unused.map { |t| "'#{t}'" }.join(', ')}") if unused.any?
 
@@ -56,6 +59,7 @@ module WorkMap
         'publications' => publications,
         'people' => people,
         'conferences' => conferences,
+        'research_tree' => research_tree,
       }
       site.data['work_map_resolved'] = resolved
       write_json(resolved)
@@ -275,6 +279,7 @@ module WorkMap
       {
         'id' => id,
         'title' => proj['title'],
+        'short' => proj['short'] || proj['title'],
         'position' => position_id,
         'institution' => institution,
         'start' => normalize_date(proj['start'], :start, label),
@@ -433,6 +438,72 @@ module WorkMap
       list.sort_by! { |c| c['date'].to_s }
       phases.each { |ph| ph['counts']['conferences'] = list.count { |c| c['phase'] == ph['id'] } }
       list
+    end
+
+    # The Research tree tab: two themes (each a set of topic groups) and branches (lines of work).
+    # A branch with a parent is that line of work plus one more topic; parents come first.
+    # Every project sits on at most one branch; the build warns about any left off the tree.
+    def resolve_research_tree(raw, topics, projects)
+      return nil if raw.nil?
+      unless raw.is_a?(Hash)
+        error('research_tree: expected a mapping with themes: and branches:')
+        return nil
+      end
+
+      unknown = raw.keys.map(&:to_s) - %w[themes branches branch_labels]
+      error("research_tree: unknown field(s) #{unknown.join(', ')} (allowed: themes, branches, branch_labels)") if unknown.any?
+      labels = (raw['branch_labels'] || 'column').to_s
+      error("research_tree: branch_labels must be column or along, not '#{labels}'") unless %w[column along].include?(labels)
+      group_names = topics.flat_map { |t| t['groups'].map { |g| g['name'] } }
+      proj_ids = projects.to_set { |p| p['id'] }
+
+      seen = Set.new
+      grouped = {}
+      themes = Array(raw['themes']).filter_map do |th|
+        label = "research_tree theme '#{th.is_a?(Hash) ? th['id'] : th}'"
+        check_keys(th, 'tree_theme', label)
+        next unless th.is_a?(Hash)
+
+        id = check_id(th, seen, label)
+        error("#{label}: missing name") if th['name'].to_s.empty?
+        groups = Array(th['groups']).map(&:to_s)
+        error("#{label}: no groups") if groups.empty?
+        groups.each do |g|
+          next error("#{label}: unknown topic group '#{g}'") unless group_names.include?(g)
+          next error("research_tree: topic group '#{g}' is in themes '#{grouped[g]}' and '#{id}'") if grouped[g]
+
+          grouped[g] = id
+        end
+        { 'id' => id, 'name' => th['name'], 'groups' => groups }
+      end
+      error('research_tree: expected two themes') unless themes.size == 2
+
+      seen = Set.new
+      placed = {}
+      branches = Array(raw['branches']).filter_map do |br|
+        label = "research_tree branch '#{br.is_a?(Hash) ? br['id'] : br}'"
+        check_keys(br, 'tree_branch', label)
+        next unless br.is_a?(Hash)
+
+        parent = br['parent']&.to_s
+        error("#{label}: parent '#{parent}' must be a branch listed above it") if parent && !seen.include?(parent)
+        id = check_id(br, seen, label)
+        error("#{label}: missing name") if br['name'].to_s.empty?
+        theme = br['theme']&.to_s
+        error("#{label}: theme '#{theme}' isn't one of the themes (#{themes.map { |t| t['id'] }.join(', ')})") if theme && themes.none? { |t| t['id'] == theme }
+        ids = Array(br['projects']).map(&:to_s)
+        error("#{label}: no projects") if ids.empty?
+        ids.each do |pid|
+          next error("#{label}: unknown project '#{pid}'") unless proj_ids.include?(pid)
+          next error("research_tree: project '#{pid}' is on branches '#{placed[pid]}' and '#{id}'") if placed[pid]
+
+          placed[pid] = id
+        end
+        { 'id' => id, 'name' => br['name'], 'short' => br['short'] || br['name'], 'parent' => parent, 'theme' => theme, 'projects' => ids }
+      end
+      left = proj_ids.to_a - placed.keys
+      warn("research_tree: #{left.map { |p| "'#{p}'" }.join(', ')} #{left.size == 1 ? "isn't" : "aren't"} on any branch, so the Research tree leaves #{left.size == 1 ? 'it' : 'them'} out") if left.any?
+      { 'themes' => themes, 'branches' => branches, 'branch_labels' => labels }
     end
 
     # YYYY, YYYY-MM or YYYY-MM-DD (YAML may hand over a Date) → the same string.

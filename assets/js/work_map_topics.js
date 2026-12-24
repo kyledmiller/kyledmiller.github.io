@@ -539,6 +539,7 @@
 
     return {
       label: "Topic timeline",
+      short: "Timeline", // tab name when the row is tight (phones)
       // Returns how long (ms) the animations it just started will take.
       update(state) {
         latest = { phase: state.phase, project: state.project, institution: state.institution, tag: state.tag, playing: state.playing, fresh: state.fresh };

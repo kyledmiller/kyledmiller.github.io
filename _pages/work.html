@@ -14,7 +14,7 @@ nav: false # the home page is always first in the nav, under its title
 
 <link rel="stylesheet" href="{{ '/assets/css/work_map.css' | relative_url | bust_file_cache }}">
 
-<!-- Interactive view (phase player with a map, a topic timeline and a topic web). The list below is the no-JS version. -->
+<!-- Interactive view (phase player with a research tree, a topic web and a map). The list below is the no-JS version. -->
 <div
   id="work-map"
   data-src="{{ '/assets/json/work_map.json' | relative_url }}"
@@ -56,7 +56,13 @@ nav: false # the home page is always first in the nav, under its title
 
 <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js" integrity="sha384-CjloA8y00+1SDAUkjs099PVfnY2KmDC2BZnws9kh8D/lX1s46w6EPhpXdqMfjK6i" crossorigin="anonymous" defer></script>
 <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js" integrity="sha384-Ukv1p/xTma6P4/2bY5KzWBw+ydSpXmhCMtyciIQVDJ1RmOxtCYNMF1uXT9T63H67" crossorigin="anonymous" defer></script>
-<script src="{{ '/assets/js/work_map_geo.js' | relative_url | bust_file_cache }}" defer></script>
+{% comment %} The views' tabs follow the order of these scripts; the first is the one a new visitor sees. {% endcomment %}
+<script src="{{ '/assets/js/work_map_tree.js' | relative_url | bust_file_cache }}" defer></script>
 <script src="{{ '/assets/js/work_map_web.js' | relative_url | bust_file_cache }}" defer></script>
-<script src="{{ '/assets/js/work_map_topics.js' | relative_url | bust_file_cache }}" defer></script>
+<script src="{{ '/assets/js/work_map_geo.js' | relative_url | bust_file_cache }}" defer></script>
+{% comment %}
+  The Topic timeline tab is switched off for now. Its code and styles are kept in
+  assets/js/work_map_topics.js and work_map.css; to bring the tab back, restore this line:
+  <script src="{{ '/assets/js/work_map_topics.js' | relative_url | bust_file_cache }}" defer></script>
+{% endcomment %}
 <script src="{{ '/assets/js/work_map.js' | relative_url | bust_file_cache }}" defer></script>
