@@ -855,6 +855,7 @@
     return {
       label: "Research tree",
       short: "Tree", // tab name when the row is tight (phones)
+      hold: 750, // a phase stays up 0.75 s after its growth while playing (other views: 1 s)
       update(state) {
         latest = { phase: state.phase, project: state.project, institution: state.institution, tag: state.tag, playing: state.playing, fresh: state.fresh };
         if (!ready && layout()) ready = true;

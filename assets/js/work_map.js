@@ -4,9 +4,10 @@
 //
 // Views (the map, the topic web, the topic timeline, the research tree) live in their own files and register
 // themselves on window.WorkMapViews as
-//   (element, ctx) => ({ label, update(state) -> busy ms, hover(projectId), ready? })
+//   (element, ctx) => ({ label, update(state) -> busy ms, hover(projectId), ready?, hold? })
 //   update(state) with state.instant: jump straight to the finished picture (Pause), no animation.
-// where the optional `ready` is a promise that settles once the view can draw.
+// where the optional `ready` is a promise that settles once the view can draw, and the optional
+// `hold` is how long (ms) a phase stays up in that view after its animation, in place of HOLD_MS.
 // With more than one view, a tab bar switches between them; hidden views stay in sync.
 // Picking a tab replays the phases there; a plain visit opens with a tour of every tab.
 (function () {
@@ -786,7 +787,7 @@
       state.elapsed = 0;
       if (fromPlayback) hold(); // keep the page from shrinking under the reader (see hold)
       const busy = render({ smooth: true });
-      state.dwell = Math.max(busy, 500) + HOLD_MS; // 500 ms covers the cards fading in
+      state.dwell = Math.max(busy, 500) + (active?.hold ?? HOLD_MS); // 500 ms covers the cards fading in
       syncHash();
     }
 
@@ -1035,7 +1036,7 @@
     render();
 
     // Opening tour: on a plain visit (no link to a phase or project), each tab in turn plays
-    // through the phases, holding the last phase for HOLD_MS before the next tab starts; it ends
+    // through the phases, holding the last phase (HOLD_MS, or the view's hold) before the next tab starts; it ends
     // on "All". Waits for the first tab to be ready (the map loads its outlines), at most 3 s.
     // Any click or key press in the work map first cancels it.
     if (!location.hash && !reduceMotion && views.length) {
