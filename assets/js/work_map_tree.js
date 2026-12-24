@@ -20,9 +20,10 @@
   "use strict";
 
   const NARROW = 480; // px; below this: smaller text, no years
-  // Playback: a phase takes about STAGGER per project, plus one GROW (30% slower than the other views).
-  const STAGGER = 286; // between projects during playback
-  const GROW = 780; // one project's growth
+  // Playback: a phase takes about STAGGER per project, plus one GROW (about 70% slower than the
+  // other views: 1.3 × 1.3 their 220 and 600 ms).
+  const STAGGER = 372; // between projects during playback
+  const GROW = 1014; // one project's growth
   const OUT = 250; // a phase replayed from the start: shrinking back first
   const FADE = 400;
 
