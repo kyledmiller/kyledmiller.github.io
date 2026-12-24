@@ -140,6 +140,7 @@
     function layout() {
       const W = frame.clientWidth;
       if (!W) return false; // hidden tab: wait until shown
+      const resized = W !== laidOutAt;
       laidOutAt = W;
       compact = W < NARROW;
       svg.classed("is-compact", compact);
@@ -255,12 +256,15 @@
       leaves.forEach((l) => (l.indent = xs.indexOf(Math.round(l.node.x)) * step));
       const u = compact ? 1.9 : 2.8; // wood: px per √project per strand
 
-      const H = 0 - top + (compact ? 78 : 86);
+      const H = 0 - top + 56; // the roots below the ground
       // The first phase's rule: a little above the ground, so the trunk's base and the roots read as
       // coming from before it.
       const BASE = compact ? -22 : -24;
       G = { W, H, top, labelX, cx, u, ROW, compact, BASE };
-      winH = 0; // measured again for the new size
+      // The window: measured again (once the fonts move the page about, fitting it to the screen
+      // again if it was being fitted).
+      if (winH && !resized) refit = true;
+      winH = 0;
       svg.attr("width", W).attr("height", H).attr("viewBox", `0 ${top} ${W} ${H}`);
       drawStatic();
       return true;
@@ -404,7 +408,7 @@
     const allVis = new Set(leaves);
 
     // ------------------------------------------------------------------ drawing (per layout)
-    let wood, leafG, nameG, branchG, hitG, phaseG, bandG, rowG, rootG, themeT;
+    let wood, leafG, nameG, branchG, hitG, phaseG, bandG, rowG, rootG;
     // A branch's colour: its theme from the data, else the theme its own projects lean to (then its
     // whole subtree's, then its parent's).
     const leanOf = (ls) => d3.sum(ls, (l) => +l.uses[0] - +l.uses[1]);
@@ -431,23 +435,10 @@
         t.append("tspan").attr("dx", 5).text(years(m.ph).replace("–present", "–"));
       });
 
-      // Roots and the theme names under them.
+      // Roots (the legend names their two colours).
       gRoots.selectAll("*").remove();
       // Roots: their shapes follow the trunk (see rootPaths), so they're set in update.
       rootG = gRoots.append("g").selectAll("path").data(rootPaths(allVis)).join("path").attr("class", (r) => `wm-rt-root wm-rt-f${r.t}`).attr("d", (r) => r.d);
-      themeT = [0, 1].map((t) => {
-        const g = gRoots.append("text").attr("class", `wm-rt-theme wm-rt-f${t}`);
-        g.append("tspan").attr("class", "wm-rt-theme-name").text(tree.themes[t].name.toUpperCase());
-        g.append("tspan").attr("class", "wm-rt-theme-count").attr("dx", 6).text(ctx.plural(leaves.filter((l) => l.uses[t]).length, "project"));
-        return g;
-      });
-      // Side by side under the roots when they fit, else one above the other.
-      const w = themeT.map((t) => t.node().getComputedTextLength() + 6);
-      const side = cx - 14 - w[0] >= 0 && cx + 14 + w[1] <= labelX - 4;
-      // Stacked: centred under the trunk, but kept inside the left of the panel.
-      const mid = (k) => Math.max(w[k] / 2 + 2, Math.min(cx, labelX - w[k] / 2 - 4));
-      themeT[0].attr("text-anchor", side ? "end" : "middle").attr("x", side ? cx - 14 : mid(0)).attr("y", side ? 58 : 54);
-      themeT[1].attr("text-anchor", side ? "start" : "middle").attr("x", side ? cx + 14 : mid(1)).attr("y", side ? 58 : 70);
 
       // Wood: two strands per branch, parents over their children's joints.
       const post = (n) => [...n.kids.flatMap(post), n];
@@ -648,14 +639,30 @@
     // The tree is taller than a screen and grows from the bottom, which starts out of sight. So
     // with a phase showing (and while playing), it's seen through a window as tall as the room
     // left on screen, panned to where that phase grows and following the growth as it plays.
-    // All shows the whole tree.
+    // All shows the whole tree. On a short screen (a phone with its browser bars showing), the page
+    // also scrolls up a little, keeping Play in view, so the window and legend end at the screen's
+    // bottom.
     let winH = 0; // the window's height (0: the whole tree)
+    let refit = false; // measuring again after a redraw that may scroll the page
     let pan = 0; // how far the tree sits scrolled up inside it, px
     let stale = false; // hidden when last updated: measure once it shows
-    function roomOnScreen() {
-      const top = Math.max(0, frame.getBoundingClientRect().top);
-      const room = window.innerHeight - top - legendEl.offsetHeight - 20;
-      return Math.round(Math.min(G.H, Math.max(G.compact ? 340 : 420, room)));
+    function roomOnScreen(scroll) {
+      const { top, bottom } = win.getBoundingClientRect();
+      const below = legendEl.getBoundingClientRect().bottom - bottom; // the legend, under the window
+      const room = window.innerHeight - Math.max(0, top) - below - 10;
+      const want = Math.min(G.H, G.compact ? 400 : 420);
+      const s = scroll && top > 0 && room < want ? Math.max(0, Math.min(playTop() - 8, want - room)) : 0;
+      fit = !!scroll && s > 1; // scroll once the window has its height (see fitScreen)
+      return Math.round(Math.min(G.H, Math.max(240, room + s)));
+    }
+    let fit = false;
+    const playTop = () => fig.closest(".wm")?.querySelector(".wm-play")?.getBoundingClientRect().top ?? 0;
+    // Scroll the page so the legend ends at the screen's bottom, keeping Play in view.
+    function fitScreen() {
+      if (!fit) return;
+      fit = false;
+      const s = Math.min(playTop() - 8, legendEl.getBoundingClientRect().bottom - (window.innerHeight - 10));
+      if (s > 1) window.scrollBy({ top: s, behavior: "smooth" });
     }
     // The highest point of what's showing (names included), and the pan that puts it near the
     // window's top, with room above for what grows next.
@@ -672,7 +679,7 @@
       const to = winH || G.H;
       const sel = d3.select(win).interrupt("size");
       const done = () => {
-        if (winH) return;
+        if (winH) return fitScreen();
         win.style.height = "";
         win.classList.remove("is-windowed");
       };
@@ -727,7 +734,8 @@
       if (state.phase === "all") winH = 0;
       else if (!winH || stale) {
         stale = !frame.clientWidth;
-        winH = stale ? 0 : roomOnScreen();
+        winH = stale ? 0 : roomOnScreen(!instant || (refit && fit));
+        refit = false;
       }
       sizeWindow(instant ? 0 : seq ? Math.max(T0, dur) : dur);
 
@@ -789,7 +797,6 @@
       hitG.style("cursor", (it) => (it.kind === "leaf" && shown(it) ? "pointer" : null));
       phaseG.select("text").classed("is-current", (m) => phaseIdx(m.ph.id) === cur);
       bandG.classed("is-current", (m) => phaseIdx(m.ph.id) === cur);
-      themeT.forEach((t, k) => t.select(".wm-rt-theme-count").text(ctx.plural([...vis].filter((l) => l.uses[k]).length, "project")));
       emphasize();
 
       const names = nodes.slice(1).filter((n) => n.all.some((l) => vis.has(l))).map((n) => `${path(n)} (${n.all.filter((l) => vis.has(l)).map((l) => l.p.short).join(", ")})`);

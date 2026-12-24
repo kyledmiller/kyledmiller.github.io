@@ -162,14 +162,23 @@
       compact = ncols < cats.length;
       const narrow = W < 520;
       svg.classed("is-narrow", narrow);
-      const CP = compact ? 6 : 8; // panel padding around its groups
-      const PAD = compact ? 6 : 8; // group box padding around its tags
-      const HEAD = compact ? 16 : 22; // room for the group's name
-      const HEAD_C = compact ? 26 : 30; // room for the category's name
-      const GG = compact ? 6 : 10; // gap between groups in a column
-      const GAP_X = 8; // between tags in a row
-      const GAP_Y = compact ? 4 : 6; // between rows
-      const CAT_GAP = compact ? 10 : 16; // between categories sharing a column
+      // (Phones: everything tighter, so the web fits on a screen below the tabs.)
+      const CP = compact ? 5 : 8; // panel padding around its groups
+      const PAD = compact ? 5 : 8; // group box padding around its tags
+      const HEAD = compact ? 17 : 22; // room for the group's name
+      const HEAD_C = compact ? 22 : 30; // room for the category's name
+      const GG = compact ? 5 : 10; // gap between groups in a column
+      const GAP_X = compact ? 6 : 8; // between tags in a row
+      const GAP_Y = compact ? 1 : 6; // between rows
+      const CAT_GAP = compact ? 8 : 16; // between categories sharing a column
+      const GAP_L = compact ? 9 : LABEL_GAP; // dot edge → label baseline
+      const LINE = compact ? 11.5 : 13; // a wrapped label's second line
+
+      // Dots: smaller on phones.
+      nodes.forEach((n) => (n.r = compact ? 3 + 1.6 * Math.sqrt(n.projects.length) : 4 + 2.2 * Math.sqrt(n.projects.length)));
+      node.select(".wm-wn-dot").attr("r", (n) => n.r);
+      node.select(".wm-wn-hit").attr("r", (n) => Math.max(n.r + 6, 12));
+      label.attr("y", (n) => n.r + GAP_L);
 
       // Which column each category goes in, and the columns' widths: with a column each, a share of
       // the width by number of tags (none narrower than MIN_COL); otherwise equal.
@@ -211,13 +220,13 @@
           }
           text.text(null);
           text.append("tspan").attr("x", 0).text(words.slice(0, best).join(" "));
-          text.append("tspan").attr("x", 0).attr("dy", "1.1em").text(words.slice(best).join(" "));
+          text.append("tspan").attr("x", 0).attr("dy", LINE).text(words.slice(best).join(" "));
           lines = 2;
         }
         const w = lines === 1 ? this.getComputedTextLength() : d3.max(text.selectAll("tspan").nodes(), (t) => t.getComputedTextLength());
         n.hw = Math.max(n.r, w / 2) + 2;
         n.up = n.r;
-        n.down = n.r + LABEL_GAP + 2 + (lines - 1) * 13;
+        n.down = n.r + GAP_L + 2 + (lines - 1) * LINE;
       });
 
       // Place the columns, then each group's tags in rows, then stack the groups.
@@ -235,7 +244,7 @@
         c.x0 = colX[c.col];
         c.x1 = c.x0 + c.w;
         c.y0 = colY[c.col];
-        c.headY = c.y0 + (compact ? 17 : 19);
+        c.headY = c.y0 + (compact ? 15 : 19);
         let cy = c.y0 + HEAD_C;
         const mid = (c.x0 + c.x1) / 2;
         const inner = c.w - 2 * CP - 2 * PAD;

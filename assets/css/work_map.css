@@ -428,10 +428,6 @@ html[data-theme="dark"] { --wm-rt-0: #c98a33; --wm-rt-1: #8781db; --wm-rt-text-0
 .wm-rt-phase-name { font-weight: 700; letter-spacing: 0.05em; }
 .wm-rt-phase tspan + tspan { fill: var(--global-text-color-light); }
 .wm-rt-phase.is-current { fill: var(--global-theme-color); }
-.wm-rt-theme { font-size: 12px; }
-.wm-rt svg.is-compact .wm-rt-theme { font-size: 10.5px; }
-.wm-rt-theme-name { font-weight: 700; letter-spacing: 0.05em; }
-.wm-rt-theme-count { fill: var(--global-text-color-light); font-weight: 400; }
 .wm-rt-hit { fill: transparent; outline: none; }
 .wm-tip-tags { margin-top: 0.15rem; font-size: 0.85em; color: var(--global-text-color-light); }
 .wm-tip-pubs { list-style: none; margin: 0.35rem 0 0; padding: 0.3rem 0 0; border-top: 1px solid var(--global-divider-color); font-size: 0.85em; }
@@ -446,6 +442,7 @@ html[data-theme="dark"] { --wm-rt-0: #c98a33; --wm-rt-1: #8781db; --wm-rt-text-0
 .wm-rt svg.has-focus .wm-rt-name:not(.is-hot) { fill-opacity: 0.35; }
 .wm-rt-name.is-hot { font-weight: 600; }
 .wm-rt-legend svg { display: inline; vertical-align: middle; margin-right: 0.3rem; overflow: visible; }
+html.transition .wm-rt-window, /* its height and pan are measured as they're set */
 html.transition .wm-rt svg,
 html.transition .wm-rt svg * { transition: none !important; }
 
@@ -475,7 +472,7 @@ html.transition .wm-rt svg * { transition: none !important; }
   pointer-events: none;
   transition: fill-opacity 0.2s;
 }
-.wm-web svg.is-narrow .wm-wn-label { font-size: 10.5px; }
+.wm-web svg.is-narrow .wm-wn-label { font-size: 10.5px; stroke-width: 2.5px; }
 .wm-web svg.has-focus .wm-wn:not(.is-hot) .wm-wn-dot { fill-opacity: 0.2; }
 .wm-web svg.has-focus .wm-wn:not(.is-hot) .wm-wn-label { fill-opacity: 0.35; }
 .wm-web svg.has-focus .wm-we:not(.is-hot) { stroke-opacity: 0.1; }
