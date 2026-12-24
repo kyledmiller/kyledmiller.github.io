@@ -163,10 +163,14 @@ button.wm-link:hover, button.wm-link:focus-visible { color: var(--global-theme-c
   .wm-views { order: 0; }
   /* .wm-body in front so this beats the sticky .wm-side rule further down */
   .wm-body .wm-side { position: static; order: 1; max-height: none; overflow: visible; }
-  .wm-cards { order: 2; }
+  .wm-cards, .wm-proj-head { order: 2; }
+  .wm-body .wm-proj-head { margin-bottom: -0.5rem; } /* closer to its cards than the grid gap (.wm-body: beats the rule below) */
   .wm-seg { padding: 0 0.45rem; }
 }
 
+/* "Projects 10" above the cards, like the Positions and Publications headings */
+.wm-proj-head { font-size: 0.8rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--wm-heading-color); margin: 0.9rem 0 0.5rem; scroll-margin-top: 4.5rem; }
+.wm-proj-head .wm-count { color: var(--global-text-color-light); font-weight: 400; }
 .wm-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(13rem, 100%), 1fr)); gap: 0.5rem; /* 13rem: the widest tag chips still fit */ list-style: none; padding: 0; margin: 0; }
 
 .wm-card {
@@ -290,14 +294,16 @@ button.wm-tag:hover, button.wm-tag:focus-visible { border-color: var(--global-th
 }
 
 /* ---- view tabs (Map | Topics) --------------------------------------------- */
-.wm-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--global-divider-color); margin-bottom: 0.6rem; }
+.wm-tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--global-divider-color); margin-bottom: 0.6rem; overflow-x: clip; }
+/* (clip: work_map.js fitProjCount briefly lets the row overflow to measure it; unclipped, that widens
+   the page for a moment, and phone browsers answer by moving the reader's scroll position) */
 .wm-tab-count { flex: 0 0 auto; margin-left: auto; align-self: center; padding-left: 0.5rem; font-size: 0.8rem; color: var(--global-text-color-light); white-space: nowrap; }
 /* "How to explore": a quiet button at the start of the tabs row, and the tips it opens under the tabs */
 /* A faint teal chip (the same tint as the tips), so it doesn't read as a fourth tab */
 .wm-help-btn { flex: 0 0 auto; align-self: center; display: inline-flex; align-items: center; gap: 0.3rem; border: 0; border-radius: 999px; background: color-mix(in srgb, var(--global-theme-color) 10%, transparent); padding: 0.2rem 0.6rem 0.2rem 0.45rem; margin-right: 0.5rem; font-size: 0.8rem; color: var(--global-theme-color); white-space: nowrap; cursor: pointer; transition: background-color 0.15s; }
 .wm-help-btn .wm-help-label { color: inherit; } /* the theme colours every span */
 .wm-help-btn:hover, .wm-help-btn[aria-expanded="true"] { background: color-mix(in srgb, var(--global-theme-color) 18%, transparent); }
-.wm-help-btn:focus-visible { outline: 2px solid var(--global-theme-color); outline-offset: 1px; }
+.wm-help-btn:focus-visible { outline: 2px solid var(--global-theme-color); outline-offset: -2px; } /* inside: the row clips */
 .wm-help-btn svg { flex: 0 0 auto; }
 .wm-tabs.is-tight .wm-help-label { display: none; }
 /* ...and the row closes up a little so the count still fits on 360px phones */
@@ -311,6 +317,14 @@ button.wm-tag:hover, button.wm-tag:focus-visible { border-color: var(--global-th
 @media (hover: none) { .wm-help .wm-mouse { display: none; } .wm-help .wm-touch { display: inline; } }
 a.wm-tab-count { text-decoration: none; transition: color 0.15s; }
 a.wm-tab-count:hover, a.wm-tab-count:focus-visible { color: var(--global-theme-color); text-decoration: underline; }
+/* the arrow says it goes down the page; it nudges down on hover */
+.wm-tab-count svg { margin-left: 3px; vertical-align: -1px; transition: transform 0.15s; }
+@media (prefers-reduced-motion: no-preference) { a.wm-tab-count:hover svg { transform: translateY(2px); } }
+.wm-tabs.no-arrow .wm-tab-count svg { display: none; }
+.wm-tab-long, .wm-tab-short { color: inherit; } /* the theme colours bare spans */
+.wm-tab-short { display: none; }
+.wm-tabs.is-short .wm-tab-long { display: none; }
+.wm-tabs.is-short .wm-tab-short { display: inline; }
 .wm-legend-count { color: var(--global-text-color-light); font-variant-numeric: tabular-nums; }
 .wm-tabs [role="tab"] {
   border: 0;
@@ -354,6 +368,79 @@ a.wm-tab-count:hover, a.wm-tab-count:focus-visible { color: var(--global-theme-c
 /* same opt-out from the theme's page-load transition as the map */
 html.transition .wm-tl svg,
 html.transition .wm-tl svg * { transition: none !important; }
+
+/* ---- research tree --------------------------------------------------------- */
+/* Theme colours: teal = the first theme (data-driven methods), indigo = the second (materials
+   design). Checked for colour-blind separation on both backgrounds. */
+/* Amber (data-driven methods) and indigo (materials design): apart from the site's teal, which marks controls. */
+:root { --wm-rt-0: #b8741a; --wm-rt-1: #5a55b0; --wm-rt-text-0: #8c560b; --wm-rt-text-1: #5a55b0; }
+html[data-theme="dark"] { --wm-rt-0: #c98a33; --wm-rt-1: #8781db; --wm-rt-text-0: #c98a33; --wm-rt-text-1: #9a95e6; }
+.wm-rt { margin: 0 0 0.9rem; }
+.wm-rt-frame { position: relative; }
+.wm-rt-window > svg { display: block; width: 100%; overflow: visible; will-change: transform; }
+/* A phase showing: the tree seen through a screen-high window (the JS sets its height and pans the
+   tree), fading out at the edges where it runs on. */
+.wm-rt-window.is-windowed {
+  overflow: hidden;
+  --cut-t: 0px;
+  --cut-b: 0px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 var(--cut-t), #000 calc(100% - var(--cut-b)), transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 var(--cut-t), #000 calc(100% - var(--cut-b)), transparent);
+}
+.wm-rt-window.is-cut-top { --cut-t: 32px; }
+.wm-rt-window.is-cut-bottom { --cut-b: 32px; }
+.wm-rt-t0 { fill: var(--wm-rt-0); }
+.wm-rt-t1 { fill: var(--wm-rt-1); }
+.wm-rt-root { stroke: none; } /* filled, tapering outlines (the JS) */
+.wm-rt-wood { transition: opacity 0.2s; }
+.wm-rt-blade { stroke: var(--global-bg-color); stroke-width: 0.9px; }
+.wm-rt-twig { fill: none; stroke: var(--global-text-color-light); stroke-width: 1.3px; }
+.wm-rt-lead { stroke: var(--global-text-color-light); stroke-width: 0.75px; stroke-dasharray: 1 3; opacity: 0.6; }
+/* A project's lead: solid, in its leaf's colours fading to grey (a gradient per lead, in the JS). */
+.wm-rt-leaf .wm-rt-lead { fill: none; stroke-width: 1px; stroke-dasharray: none; opacity: 1; transition: stroke-width 0.2s; }
+.wm-rt-stop1 { stop-color: var(--wm-rt-1); }
+.wm-rt-stop-end { stop-color: var(--global-text-color-light); stop-opacity: 0.45; }
+.wm-rt-leaf.is-hot .wm-rt-lead { stroke-width: 1.6px; }
+.wm-rt-tag .wm-rt-blade { stroke-width: 0.6px; }
+.wm-rt-row { fill: transparent; transition: fill 0.2s; }
+.wm-rt-row.is-hot { fill: color-mix(in srgb, var(--global-theme-color) 10%, transparent); }
+.wm-rt-em { transition: opacity 0.2s; }
+.wm-rt-name, .wm-rt-branch-name { fill: var(--global-text-color); font-size: 11.5px; pointer-events: none; transition: fill-opacity 0.2s; }
+.wm-rt-branch-name { font-weight: 700; font-size: 14px; } /* about 20% over the project names */
+.wm-rt-branch-name.is-sub { font-weight: 600; font-style: italic; }
+.wm-rt-bname .wm-rt-lead { stroke-width: 1px; opacity: 0.7; }
+.wm-rt-branch-name.is-along { font-size: 12.5px; paint-order: stroke; stroke: var(--global-bg-color); stroke-width: 3px; stroke-linejoin: round; } /* the halo cuts the dotted leads behind it */
+.wm-rt-years { fill: var(--global-text-color-light); font-size: 10.5px; font-variant-numeric: tabular-nums; }
+.wm-rt svg.is-compact .wm-rt-name { font-size: 10.5px; }
+.wm-rt svg.is-compact .wm-rt-branch-name { font-size: 12.5px; }
+.wm-rt-band { fill: transparent; transition: fill 0.3s; }
+.wm-rt-band.is-alt { fill: color-mix(in srgb, var(--global-text-color) 4%, transparent); }
+.wm-rt-band.is-current { fill: color-mix(in srgb, var(--global-theme-color) 8%, transparent); }
+.wm-rt-rule { stroke: var(--global-text-color-light); stroke-width: 1px; opacity: 0.5; }
+.wm-rt-phase { fill: var(--global-text-color); font-size: 11.5px; }
+.wm-rt-phase-name { font-weight: 700; letter-spacing: 0.05em; }
+.wm-rt-phase tspan + tspan { fill: var(--global-text-color-light); }
+.wm-rt-phase.is-current { fill: var(--global-theme-color); }
+.wm-rt-theme { font-size: 12px; }
+.wm-rt svg.is-compact .wm-rt-theme { font-size: 10.5px; }
+.wm-rt-theme-name { font-weight: 700; letter-spacing: 0.05em; }
+.wm-rt-theme-count { fill: var(--global-text-color-light); font-weight: 400; }
+.wm-rt-hit { fill: transparent; outline: none; }
+.wm-tip-tags { margin-top: 0.15rem; font-size: 0.85em; color: var(--global-text-color-light); }
+.wm-tip-pubs { list-style: none; margin: 0.35rem 0 0; padding: 0.3rem 0 0; border-top: 1px solid var(--global-divider-color); font-size: 0.85em; }
+.wm-tip-pubs li { display: flex; flex-direction: column; }
+.wm-tip-pubs li + li { margin-top: 0.3rem; }
+.wm-tip-pubs .wm-muted { font-size: inherit; }
+.wm-tip-pub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; } /* long titles: two lines */
+.wm-rt-hit:focus-visible { stroke: var(--global-theme-color); stroke-width: 2px; }
+.wm-rt svg.has-focus .wm-rt-wood:not(.is-hot) { opacity: 0.25; }
+.wm-rt svg.has-focus .wm-rt-leaf:not(.is-hot) .wm-rt-em,
+.wm-rt svg.has-focus .wm-rt-bname:not(.is-hot) .wm-rt-em { opacity: 0.25; }
+.wm-rt svg.has-focus .wm-rt-name:not(.is-hot) { fill-opacity: 0.35; }
+.wm-rt-name.is-hot { font-weight: 600; }
+.wm-rt-legend svg { display: inline; vertical-align: middle; margin-right: 0.3rem; overflow: visible; }
+html.transition .wm-rt svg,
+html.transition .wm-rt svg * { transition: none !important; }
 
 /* ---- topic web ------------------------------------------------------------ */
 .wm-web { margin: 0 0 0.9rem; }
@@ -522,6 +609,10 @@ html.transition .wm-web svg * { transition: none !important; }
 /* ---- fade-ins ----------------------------------------------------------- */
 /* Things that would otherwise pop in fade instead. An element going from display:none (the hidden
    attribute) to shown, or newly inserted, replays its animation, so no script is needed. */
+/* No scroll anchoring on this page: a phase change swaps the cards and panels (and eases their
+   heights), and the browser's anchoring chased those changes and left the reader somewhere else.
+   The page height is held while playing instead (work_map.js hold), so the scroll position stays put. */
+body.wm-ready { overflow-anchor: none; }
 @keyframes wm-in { from { opacity: 0; } }
 /* A phase change: the cards, Positions and Publications fade out quickly before changing. */
 .wm-cards, .wm-detail, .wm-pubs { transition: opacity 0.2s; }
