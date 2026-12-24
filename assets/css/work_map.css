@@ -398,13 +398,12 @@ html[data-theme="dark"] { --wm-rt-0: #c98a33; --wm-rt-1: #8781db; --wm-rt-text-0
 .wm-rt-root { stroke: none; } /* filled, tapering outlines (the JS) */
 .wm-rt-wood { transition: opacity 0.2s; }
 .wm-rt-blade { stroke: var(--global-bg-color); stroke-width: 0.9px; }
-.wm-rt-twig { fill: none; stroke: var(--global-text-color-light); stroke-width: 1.3px; }
+.wm-rt-twig path { fill: none; stroke-width: 1.6px; stroke-linecap: round; }
+.wm-rt-twig path.is-pair { stroke-width: 1.2px; }
 .wm-rt-lead { stroke: var(--global-text-color-light); stroke-width: 0.75px; stroke-dasharray: 1 3; opacity: 0.6; }
 /* A project's lead: solid, in its leaf's colours fading to grey (a gradient per lead, in the JS). */
-.wm-rt-leaf .wm-rt-lead { fill: none; stroke-width: 1px; stroke-dasharray: none; opacity: 1; transition: stroke-width 0.2s; }
-.wm-rt-stop0 { stop-color: var(--wm-rt-0); }
-.wm-rt-stop1 { stop-color: var(--wm-rt-1); }
-.wm-rt-stop-end { stop-color: var(--global-text-color-light); stop-opacity: 0.45; }
+.wm-rt-leaf .wm-rt-lead { fill: none; stroke-width: 1px; stroke-dasharray: none; opacity: 0.5; transition: stroke-width 0.2s, opacity 0.2s; }
+.wm-rt-leaf.is-hot .wm-rt-lead { opacity: 0.9; }
 .wm-rt-leaf.is-hot .wm-rt-lead { stroke-width: 1.6px; }
 .wm-rt-tag .wm-rt-blade { stroke-width: 0.6px; }
 .wm-rt-row { fill: transparent; transition: fill 0.2s; }

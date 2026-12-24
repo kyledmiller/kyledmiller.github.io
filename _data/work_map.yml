@@ -331,6 +331,8 @@ phases:
 # Every project goes on one branch (the build warns about any left off).
 # theme: the theme a branch's name is coloured with (for a branch with a parent,
 # the theme of the topic it adds). short: a shorter branch name for phones. Projects' `short:` names label the leaves.
+# side: left or right, to put a branch with a parent on that side of it (by default
+# branches step outward, away from the trunk; one on the right crosses fewer leads).
 research_tree:
   # Branch names: in the names column (column) or written up along each branch (along).
   # ?tree_labels=along or =column in the page's URL overrides this, to compare the two.
@@ -370,6 +372,7 @@ research_tree:
       parent: databases-ml
       name: + Alloys & Glasses
       theme: design
+      side: right # its leads to the names then don't cross its parent
       projects: [waste-forms, cold-spray, fusion-alloys]
     - id: uncertainty
       parent: databases-ml

@@ -20,7 +20,7 @@ module WorkMap
     'phase'        => %w[id title summary positions projects],
     'conference'   => %w[id name short date end location lat lon kind title abstract projects phase url],
     'tree_theme'   => %w[id name groups],
-    'tree_branch'  => %w[id name short parent theme projects],
+    'tree_branch'  => %w[id name short parent theme side projects],
   }.freeze
 
   class Generator < Jekyll::Generator
@@ -491,6 +491,9 @@ module WorkMap
         error("#{label}: missing name") if br['name'].to_s.empty?
         theme = br['theme']&.to_s
         error("#{label}: theme '#{theme}' isn't one of the themes (#{themes.map { |t| t['id'] }.join(', ')})") if theme && themes.none? { |t| t['id'] == theme }
+        side = br['side']&.to_s
+        error("#{label}: side must be left or right") if side && !%w[left right].include?(side)
+        error("#{label}: side is only for a branch with a parent") if side && !parent
         ids = Array(br['projects']).map(&:to_s)
         error("#{label}: no projects") if ids.empty?
         ids.each do |pid|
@@ -499,7 +502,7 @@ module WorkMap
 
           placed[pid] = id
         end
-        { 'id' => id, 'name' => br['name'], 'short' => br['short'] || br['name'], 'parent' => parent, 'theme' => theme, 'projects' => ids }
+        { 'id' => id, 'name' => br['name'], 'short' => br['short'] || br['name'], 'parent' => parent, 'theme' => theme, 'side' => side, 'projects' => ids }.compact
       end
       left = proj_ids.to_a - placed.keys
       warn("research_tree: #{left.map { |p| "'#{p}'" }.join(', ')} #{left.size == 1 ? "isn't" : "aren't"} on any branch, so the Research tree leaves #{left.size == 1 ? 'it' : 'them'} out") if left.any?

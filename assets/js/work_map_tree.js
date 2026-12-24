@@ -20,8 +20,9 @@
   "use strict";
 
   const NARROW = 480; // px; below this: smaller text, no years
-  const STAGGER = 220; // between projects during playback (as in the topic timeline)
-  const GROW = 600; // one project's growth
+  // Playback: a phase takes about STAGGER per project, plus one GROW (30% slower than the other views).
+  const STAGGER = 286; // between projects during playback
+  const GROW = 780; // one project's growth
   const OUT = 250; // a phase replayed from the start: shrinking back first
   const FADE = 400;
 
@@ -46,7 +47,7 @@
     const nodes = [root];
     const nodeById = { "": root };
     tree.branches.forEach((b, i) => {
-      const n = { ...b, order: i, kids: [], leaves: [] };
+      const n = { ...b, side0: b.side, order: i, kids: [], leaves: [] };
       n.up = nodeById[b.parent || ""];
       n.up.kids.push(n);
       n.depth = n.up.depth + 1;
@@ -104,12 +105,10 @@
       `<svg width="18" height="14" aria-hidden="true">${ts.map(([t, a]) => `<path class="wm-rt-t${t}" d="${leafPath}" transform="translate(3 7) rotate(${a})"/>`).join("")}</svg>`;
     fig.querySelector(".wm-rt-legend").innerHTML = `
       <span>${leafIcon([[0, -6]])}${ctx.esc(tree.themes[0].name)}</span>
-      <span>${leafIcon([[1, -6]])}${ctx.esc(tree.themes[1].name)}</span>
-      <span>${leafIcon([[0, -28], [1, 22]])}Both</span>`;
+      <span>${leafIcon([[1, -6]])}${ctx.esc(tree.themes[1].name)}</span>`;
 
     const clipId = `wm-rt-clip-${Math.random().toString(36).slice(2, 8)}`;
     const clipRect = svg.append("clipPath").attr("id", clipId).append("rect");
-    const defs = svg.append("defs"); // each lead's colour fade
     const gBand = svg.append("g");
     const gRow = svg.append("g"); // a hovered or selected project's row
     const gPhase = svg.append("g");
@@ -209,10 +208,17 @@
       const place = (n) => {
         const kids = [...n.kids].sort((a, b) => b.forkY - a.forkY); // oldest (lowest) first
         const lead = kids[kids.length - 1];
+        // The others step outward, or to the side the data gives (side: left/right).
+        const dir = (k) => (k.side0 === "left" ? -1 : k.side0 === "right" ? 1 : n.side);
         kids.forEach((k) => {
           if (n === root) return;
-          k.side = n.side;
-          k.col = k === lead ? n.col + (n.leaves.length ? n.side * KINK : 0) : n.col + n.side * STEP * (1 + kids.filter((o) => o !== lead).indexOf(k));
+          if (k === lead) {
+            k.side = n.side;
+            k.col = n.col + (n.leaves.length ? n.side * KINK : 0);
+            return;
+          }
+          k.side = dir(k);
+          k.col = n.col + k.side * STEP * (1 + kids.filter((o) => o !== lead && dir(o) === k.side).indexOf(k));
         });
         if (n === root && kids.length) {
           lead.col = 0;
@@ -387,10 +393,11 @@
     }
     const halfW = (n, y) => { const [a, b] = widths(n, y, allVis); return (a + b) / 2; };
     // A lead as a path, broken (with a little room either side) where wood grown for `vis` crosses it.
-    function leadPath(l, vis) {
+    // tipOf: each branch's top while growing (null: none yet), when it isn't vis's.
+    function leadPath(l, vis, tipOf = (n) => visTop(n, vis)) {
       const y = l.ty, gaps = [];
       nodes.forEach((n) => {
-        const t = visTop(n, vis);
+        const t = tipOf(n);
         if (t == null || y < t || y > n.forkY) return;
         const x = xAt(n, y), [w0, w1] = widths(n, y, vis), h = (w0 + w1) / 2;
         gaps.push([x - h - 3, x + h + 3]);
@@ -464,32 +471,25 @@
         l.lx2 = l.nx - 15;
         l.leadOn = l.lx2 - l.lx1 >= 8;
       });
-      const fade = defs.selectAll("linearGradient").data(leaves, (l) => l.p.id).join((e) => {
-        const g = e.append("linearGradient").attr("gradientUnits", "userSpaceOnUse");
-        const both = (l) => l.uses[0] && l.uses[1];
-        g.each(function (l) {
-          const t = l.uses[0] ? 0 : 1, gr = d3.select(this);
-          gr.append("stop").attr("offset", 0).attr("class", `wm-rt-stop${t}`);
-          if (both(l)) gr.append("stop").attr("offset", 0.4).attr("class", "wm-rt-stop1");
-          gr.append("stop").attr("offset", 1).attr("class", "wm-rt-stop-end");
-        });
-        return g;
-      });
-      fade.attr("id", (l, i) => `${clipId}-lead-${i}`).attr("x1", (l) => l.lx1).attr("x2", (l) => l.lx1 + Math.min(90, (l.lx2 - l.lx1) * 0.6)).attr("y1", 0).attr("y2", 0);
-      const leafOrder = new Map(leaves.map((l, i) => [l, i]));
       const blades = (l) => (l.uses[0] && l.uses[1] ? [[0, -28], [1, 22]] : [[l.uses[0] ? 0 : 1, -6]]);
       leafG = gLeaf.selectAll("g.wm-rt-leaf").data(leaves, (l) => l.p.id).join((e) => {
         const g = e.append("g").attr("class", "wm-rt-leaf");
         const inner = g.append("g").attr("class", "wm-rt-em");
-        inner.append("path").attr("class", "wm-rt-twig");
+        inner.append("g").attr("class", "wm-rt-twig");
         inner.append("path").attr("class", "wm-rt-lead");
         inner.append("g").attr("class", "wm-rt-tag");
         return g;
       });
       leafG.each(function (l) {
         const inner = d3.select(this).select(".wm-rt-em");
-        inner.select(".wm-rt-twig").attr("d", l.twig);
-        inner.select(".wm-rt-lead").style("stroke", `url(#${clipId}-lead-${leafOrder.get(l)})`).attr("d", leadPath(l, allVis)).style("display", l.leadOn ? null : "none");
+        // Twig: in its project's theme colour, like the wood; a project of both themes has two
+        // thin strands side by side, as the branches do.
+        const ts = [0, 1].filter((t) => l.uses[t]);
+        inner.select(".wm-rt-twig").selectAll("path").data(ts).join("path")
+          .attr("class", (t) => `wm-rt-s${t}${ts.length > 1 ? " is-pair" : ""}`)
+          .attr("d", l.twig)
+          .attr("transform", (t, i) => (ts.length > 1 ? `translate(0 ${i ? 0.6 : -0.6})` : null));
+        inner.select(".wm-rt-lead").attr("d", leadPath(l, allVis)).style("display", l.leadOn ? null : "none");
         inner.selectAll("path.wm-rt-blade").remove();
         blades(l).forEach(([t, a]) => inner.append("path").attr("class", `wm-rt-blade wm-rt-t${t}`).attr("d", leafPath).attr("transform", `translate(${l.tx} ${l.ty}) rotate(${a})`));
         // The copy by the name.
@@ -739,11 +739,12 @@
       }
       sizeWindow(instant ? 0 : seq ? Math.max(T0, dur) : dur);
 
+      let frames = null;
       if (seq) {
         // Grow: the wood and its clip pass through the tree as it stood after each project of the
         // phase, from the earlier phases' tree (shrinking back to it first, when starting afresh).
         const earlier = new Set(leaves.filter((l) => vis.has(l) && !at.has(l)));
-        const frames = clear ? [[0, prevVis], [T0, earlier]] : [[0, earlier]];
+        frames = clear ? [[0, prevVis], [T0, earlier]] : [[0, earlier]];
         queue.forEach((l) => frames.push([at.get(l) + GROW * 0.6, new Set([...frames[frames.length - 1][1], l])]));
         clipRect.transition().duration(total).ease(d3.easeLinear).attrTween("y", through(frames.map(([t, v]) => [t, front(v)]), total));
         const pans = through(frames.map(([t, v], i) => [t, i ? panFor(v) : pan]), total);
@@ -778,8 +779,39 @@
           d3.select(polys[1]).transition().duration(instant ? 0 : dur).attr("points", b);
         });
       }
+      // The lines to the names break where they pass behind a branch. Each break comes in as that
+      // branch's tip grows up past the line (and goes as it shrinks back), in step with the wood.
+      const leadFrames = seq ? frames : [[0, prevVis], [instant ? 0 : dur, vis]];
+      const leadTotal = seq ? total : instant ? 0 : dur;
+      const ease = seq ? smooth : d3.easeCubic; // as the wood's
+      const leads = leafG.select(".wm-rt-lead").interrupt("lead");
+      if (!leadTotal) leads.attr("d", (l) => leadPath(l, vis));
+      else {
+        // per step: the projects on either side of it, and both together (for the breaks' widths)
+        const steps = leadFrames.slice(1).map(([tb, vb], i) => {
+          const [ta, va] = leadFrames[i];
+          return { ta, tb, va, vb, both: new Set([...va, ...vb]) };
+        });
+        leads.each(function (l) {
+          const ends = leadFrames.map(([, v]) => leadPath(l, v));
+          this.setAttribute("d", ends[0]);
+          if (ends.every((d) => d === ends[0])) return;
+          let last = ends[0];
+          d3.select(this).transition("lead").duration(leadTotal).ease(d3.easeLinear).tween("lead", () => (t) => {
+            const ms = t * leadTotal;
+            const st = steps.find((x) => ms <= x.tb) || steps[steps.length - 1];
+            const s = st.tb === st.ta ? 1 : ease(Math.max(0, (ms - st.ta) / (st.tb - st.ta)));
+            const d = leadPath(l, st.both, (n) => {
+              const a = visTop(n, st.va), b = visTop(n, st.vb);
+              if (a == null && b == null) return null;
+              const a0 = a ?? n.forkY, b0 = b ?? n.forkY; // a branch not there yet: at its fork
+              return a0 + (b0 - a0) * s;
+            });
+            if (d !== last) this.setAttribute("d", (last = d));
+          });
+        });
+      }
       prevVis = vis;
-      leafG.select(".wm-rt-lead").attr("d", (l) => leadPath(l, vis));
 
       // Leaves and names: in this phase full, earlier ones faded, later ones hidden. Playing, each
       // comes in on its turn (after the phase's own fade out, when starting afresh).
